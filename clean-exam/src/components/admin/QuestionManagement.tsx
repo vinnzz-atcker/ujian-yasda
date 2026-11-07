@@ -46,7 +46,17 @@ export interface UIExam {
   results?: UIExamResult[];
 }
 
-const LiveTime = ({ createdAt, timeSpent, status }: { createdAt: string | Date, timeSpent: number, status: string }) => {
+const LiveTime = ({ 
+  createdAt, 
+  timeSpent, 
+  status,
+  durationMinutes
+}: { 
+  createdAt: string | Date, 
+  timeSpent: number, 
+  status: string,
+  durationMinutes?: number 
+}) => {
   const [now, setNow] = useState<number | null>(null);
   
   useEffect(() => {
@@ -63,8 +73,16 @@ const LiveTime = ({ createdAt, timeSpent, status }: { createdAt: string | Date, 
   if (now === null) return <span>Menghitung...</span>;
 
   const createdTime = createdAt instanceof Date ? createdAt.getTime() : new Date(createdAt).getTime();
-  const elapsed = Math.max(0, Math.floor((now - createdTime) / 1000));
-  return <span className="text-blue-600 font-semibold">{Math.floor(elapsed / 60)}m {elapsed % 60}s</span>;
+  const rawElapsed = Math.max(0, Math.floor((now - createdTime) / 1000));
+  const maxDurationSec = (durationMinutes && durationMinutes > 0) ? durationMinutes * 60 : 7200;
+
+  // Jika waktu pengerjaan sudah melewati batas durasi ujian (overdue / waktu habis)
+  if (rawElapsed >= maxDurationSec) {
+     const displaySec = (timeSpent && timeSpent > 0 && timeSpent < maxDurationSec) ? timeSpent : maxDurationSec;
+     return <span className="text-amber-700 font-semibold">{Math.floor(displaySec / 60)}m {displaySec % 60}s</span>;
+  }
+
+  return <span className="text-blue-600 font-semibold">{Math.floor(rawElapsed / 60)}m {rawElapsed % 60}s</span>;
 };
 
 // Helper untuk merender pecahan (1/2) dan pangkat (^2) secara matematis di sisi Admin
@@ -647,16 +665,24 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
                           <td className="py-3 px-5 font-semibold text-slate-900">{res.student?.name || res.student?.username || "Siswa"}</td>
                           <td className="py-3 px-5 text-slate-600">{res.student?.className || "-"}</td>
                           <td className="py-3 px-5 text-slate-600 font-mono text-sm">
-                            <LiveTime createdAt={res.createdAt} timeSpent={res.timeSpent} status={res.gradingStatus} />
+                            <LiveTime createdAt={res.createdAt} timeSpent={res.timeSpent} status={res.gradingStatus} durationMinutes={exam.duration} />
                           </td>
                           <td className="py-3 px-5 font-bold text-slate-900 text-base">
                             <div className="flex flex-col">
                               <span>{res.score ?? 0}</span>
-                              {res.essayScore !== null && typeof res.essayScore !== 'undefined' && (
+                              {res.gradingStatus === "STARTED" && (res.score === 0 || res.score === null) ? (
+                                <span className="text-[10px] font-medium text-amber-600 tracking-tight mt-0.5">
+                                  (Belum Selesai)
+                                </span>
+                              ) : res.gradingStatus === "PENDING" ? (
+                                <span className="text-[10px] font-medium text-yellow-600 tracking-tight mt-0.5">
+                                  PG: {res.score ?? 0} <span className="text-slate-300">|</span> Menunggu AI
+                                </span>
+                              ) : (res.essayScore !== null && typeof res.essayScore !== 'undefined') ? (
                                 <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-tight mt-0.5">
                                   PG: {parseFloat(((res.score || 0) - (res.essayScore || 0)).toFixed(2))} <span className="text-slate-300">|</span> Esai: {res.essayScore}
                                 </span>
-                              )}
+                              ) : null}
                             </div>
                           </td>
                           <td className="py-3 px-5 align-middle">
