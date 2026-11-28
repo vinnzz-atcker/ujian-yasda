@@ -165,6 +165,66 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
     return filteredByTypeExams.filter((e) => !e.results || e.results.length === 0);
   }, [filteredByTypeExams]);
 
+  const [collapsedTypeSections, setCollapsedTypeSections] = useState<Record<string, boolean>>({});
+  const toggleTypeSection = (sectionKey: string) => {
+    setCollapsedTypeSections((prev) => ({ ...prev, [sectionKey]: !prev[sectionKey] }));
+  };
+
+  const groupExamsByType = (list: UIExam[]) => {
+    const map = new Map<string, UIExam[]>();
+    for (const exam of list) {
+      const key = (exam.examType || "Lainnya").trim();
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(exam);
+    }
+    return Array.from(map.entries()).sort(([a], [b]) => {
+      const aIsOld = a.toLowerCase().includes("tengah semester") ? 1 : 0;
+      const bIsOld = b.toLowerCase().includes("tengah semester") ? 1 : 0;
+      if (aIsOld !== bIsOld) return aIsOld - bIsOld;
+      return a.localeCompare(b);
+    });
+  };
+
+  const renderGroupedExamSections = (list: UIExam[], sectionPrefix: string) => {
+    const groups = groupExamsByType(list);
+    return (
+      <div className="space-y-5">
+        {groups.map(([typeName, typeExams]) => {
+          const sectionKey = `${sectionPrefix}:${typeName}`;
+          const isCollapsed = !!collapsedTypeSections[sectionKey];
+          return (
+            <div key={sectionKey} className="rounded-xl border border-slate-200/90 bg-slate-50/40 p-3 md:p-4 space-y-3">
+              <button
+                type="button"
+                onClick={() => toggleTypeSection(sectionKey)}
+                className="w-full flex items-center justify-between gap-2 text-left"
+              >
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-800 text-xs font-bold">
+                    {typeName}
+                  </span>
+                  <span className="text-xs font-semibold text-slate-500">
+                    {typeExams.length} Mapel
+                  </span>
+                </div>
+                {isCollapsed ? (
+                  <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                ) : (
+                  <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+                )}
+              </button>
+              {!isCollapsed && (
+                <div className="space-y-3 pt-1">
+                  {typeExams.map(renderExamCard)}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
   // Auto-refresh untuk melihat siswa yang baru bergabung / berpindah mapel secara live (dengan throttling hemat database)
   useEffect(() => {
     if (!isExamListOpen && !expandedExam) return;
@@ -1087,9 +1147,7 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
                     </div>
 
                     {activeExams.length > 0 ? (
-                      <div className="space-y-4">
-                        {activeExams.map(renderExamCard)}
-                      </div>
+                      renderGroupedExamSections(activeExams, "active")
                     ) : (
                       <div className="p-6 bg-emerald-50/40 rounded-xl border border-emerald-100 text-center">
                         <p className="text-sm font-medium text-emerald-900">Belum ada siswa yang mengerjakan ujian apapun saat ini.</p>
@@ -1119,9 +1177,7 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
                     </div>
 
                     {idleExams.length > 0 ? (
-                      <div className="space-y-4">
-                        {idleExams.map(renderExamCard)}
-                      </div>
+                      renderGroupedExamSections(idleExams, "idle")
                     ) : (
                       <div className="p-6 bg-slate-50 rounded-xl border border-slate-200 text-center">
                         <p className="text-sm font-medium text-slate-600">Semua ujian saat ini telah memiliki siswa.</p>
