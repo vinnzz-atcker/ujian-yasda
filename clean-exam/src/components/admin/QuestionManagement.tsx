@@ -121,7 +121,7 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
     setLocalExams(exams);
   }, [exams]);
 
-  const [examType, setExamType] = useState("Ujian Tengah Semester");
+  const [examType, setExamType] = useState("Penilaian Sumatif Akhir Semester");
   const [isCustomExamType, setIsCustomExamType] = useState(false);
   const [subject, setSubject] = useState("");
   const [targetClasses, setTargetClasses] = useState<string[]>([]);
@@ -131,11 +131,27 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
   const [expandedExam, setExpandedExam] = useState<string | null>(null);
   const [isExamListOpen, setIsExamListOpen] = useState(true);
   const [filterClassification, setFilterClassification] = useState<"ALL" | "ACTIVE" | "IDLE">("ALL");
+  const [selectedExamType, setSelectedExamType] = useState<string>("ALL");
   const router = useRouter();
+
+  // Kelompokkan daftar tipe ujian unik (mis. Penilaian Sumatif Akhir Semester vs Tengah Semester)
+  const examTypeGroups = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const exam of localExams) {
+      const t = (exam.examType || "Lainnya").trim();
+      counts.set(t, (counts.get(t) || 0) + 1);
+    }
+    return Array.from(counts.entries()).map(([type, count]) => ({ type, count }));
+  }, [localExams]);
+
+  const filteredByTypeExams = useMemo(() => {
+    if (selectedExamType === "ALL") return localExams;
+    return localExams.filter((e) => (e.examType || "Lainnya").trim() === selectedExamType);
+  }, [localExams, selectedExamType]);
 
   // Pisahkan ujian yang ada siswa (sedang berlangsung / selesai) vs belum ada siswa
   const activeExams = useMemo(() => {
-    return localExams
+    return filteredByTypeExams
       .filter((e) => (e.results?.length || 0) > 0)
       .sort((a, b) => {
         const aStarted = a.results?.some((r: any) => r.gradingStatus === "STARTED") ? 1 : 0;
@@ -143,11 +159,11 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
         if (bStarted !== aStarted) return bStarted - aStarted; // Yang sedang aktif dikerjakan paling atas
         return (b.results?.length || 0) - (a.results?.length || 0);
       });
-  }, [localExams]);
+  }, [filteredByTypeExams]);
 
   const idleExams = useMemo(() => {
-    return localExams.filter((e) => !e.results || e.results.length === 0);
-  }, [localExams]);
+    return filteredByTypeExams.filter((e) => !e.results || e.results.length === 0);
+  }, [filteredByTypeExams]);
 
   // Auto-refresh untuk melihat siswa yang baru bergabung / berpindah mapel secara live (dengan throttling hemat database)
   useEffect(() => {
@@ -306,14 +322,16 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
       const finalTargetClass = targetClasses.length > 0 ? targetClasses.join(", ") : "Semua Kelas";
       const res = await createExam(examType, subject, finalTargetClass, duration, isAIGradingEnabled, examTokenInput.trim() || undefined);
       if (res.success && res.exam) {
+        const createdType = (res.exam.examType || examType).trim();
         setLocalExams(prev => [{ ...res.exam, questions: [], results: [] } as UIExam, ...prev]);
+        setSelectedExamType(createdType);
         setSubject("");
         setTargetClasses([]);
         setDuration(60);
         setExamTokenInput("");
         setIsAIGradingEnabled(true);
         setIsCustomExamType(false);
-        setExamType("Ujian Tengah Semester");
+        setExamType(createdType);
         setLoading(false);
         router.refresh();
         return;
@@ -821,7 +839,7 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
                    type="button" 
                    onClick={() => {
                      setIsCustomExamType(false);
-                     setExamType("Ujian Tengah Semester");
+                     setExamType("Penilaian Sumatif Akhir Semester");
                    }}
                    className="px-3 bg-slate-100 text-slate-600 rounded-lg hover:bg-slate-200 border border-slate-300 transition-colors"
                    title="Batal custom tipe"
@@ -842,6 +860,8 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
                    }
                  }}
                >
+                 <option value="Penilaian Sumatif Akhir Semester">Penilaian Sumatif Akhir Semester</option>
+                 <option value="Penilaian Sumatif Tengah Semester">Penilaian Sumatif Tengah Semester</option>
                  <option value="Ujian Tengah Semester">Ujian Tengah Semester</option>
                  <option value="Ujian Akhir Semester">Ujian Akhir Semester</option>
                  <option value="Ulangan Harian">Ulangan Harian</option>
@@ -959,7 +979,7 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
                 {isExamListOpen ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
               </div>
               <p className="text-xs text-slate-500 font-normal">
-                Total {localExams.length} Mapel • <span className="text-emerald-700 font-medium">{activeExams.length} Ada Siswa</span> • <span className="text-slate-600">{idleExams.length} Belum Ada Siswa</span>
+                Total {filteredByTypeExams.length} Mapel • <span className="text-emerald-700 font-medium">{activeExams.length} Ada Siswa</span> • <span className="text-slate-600">{idleExams.length} Belum Ada Siswa</span>
               </p>
             </div>
           </button>
@@ -975,7 +995,7 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              Semua ({localExams.length})
+              Semua ({filteredByTypeExams.length})
             </button>
             <button
               type="button"
@@ -1001,6 +1021,38 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
             </button>
           </div>
         </div>
+
+        {/* Pemisah Bagian Berdasarkan Tipe Ujian (STS vs SAS dll) */}
+        {examTypeGroups.length > 0 && (
+          <div className="mb-6 flex flex-wrap items-center gap-2 bg-white p-3 rounded-xl border border-slate-200/80 shadow-xs">
+            <span className="text-xs font-semibold text-slate-500 mr-1">Bagian Ujian:</span>
+            <button
+              type="button"
+              onClick={() => setSelectedExamType("ALL")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border ${
+                selectedExamType === "ALL"
+                  ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
+                  : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+              }`}
+            >
+              Semua Bagian ({localExams.length})
+            </button>
+            {examTypeGroups.map((group) => (
+              <button
+                key={group.type}
+                type="button"
+                onClick={() => setSelectedExamType(group.type)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border ${
+                  selectedExamType === group.type
+                    ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
+                    : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                }`}
+              >
+                {group.type} ({group.count})
+              </button>
+            ))}
+          </div>
+        )}
 
         {isExamListOpen && (
           <div className="space-y-8 animate-in fade-in slide-in-from-top-2 duration-200">
