@@ -66,11 +66,14 @@ model Question {
 }
 
 model ExamResult {
-  id          String   @id @default(uuid())
-  studentId   String
-  student     User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  examId      String
-  exam        Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  id              String   @id @default(uuid())
+  studentId       String?
+  student         User?    @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  studentName     String?
+  studentUsername String?
+  studentClass    String?
+  examId          String
+  exam            Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
   score       Float
   isCheated   Boolean  @default(false)
   violations  Int      @default(0) // Jumlah pelanggaran keluar tab / hilang fokus

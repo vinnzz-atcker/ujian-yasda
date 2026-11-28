@@ -195,6 +195,21 @@ export async function createUser(data: { username: string; name?: string; role: 
   }
 }
 
+async function snapshotExamResultsForUsers(
+  users: Array<{ id: string; username: string; name: string | null; className: string | null }>
+) {
+  for (const u of users) {
+    await prisma.examResult.updateMany({
+      where: { studentId: u.id, studentName: null },
+      data: {
+        studentName: u.name || u.username,
+        studentUsername: u.username,
+        studentClass: u.className,
+      },
+    });
+  }
+}
+
 export async function deleteUser(id: string) {
   try {
     const { userRole } = await checkAuth(["SUPER_ADMIN", "GURU"]);
@@ -210,6 +225,8 @@ export async function deleteUser(id: string) {
     if (userRole === "GURU" && user.role !== "MURID") {
       return { success: false, error: "Akses Ditolak: Guru hanya diizinkan menghapus akun Murid." };
     }
+
+    await snapshotExamResultsForUsers([user]);
 
     await prisma.user.delete({
       where: { id },
@@ -230,13 +247,16 @@ export async function bulkDeleteUsers(ids: string[]) {
     const users = await prisma.user.findMany({ where: { id: { in: ids } } });
     const deletableUsers = users.filter(u => u.username !== "vinz_admin");
 
-    const finalIds = userRole === "GURU"
-      ? deletableUsers.filter(u => u.role === "MURID").map(u => u.id)
-      : deletableUsers.map(u => u.id);
+    const targets = userRole === "GURU"
+      ? deletableUsers.filter(u => u.role === "MURID")
+      : deletableUsers;
+    const finalIds = targets.map(u => u.id);
 
     if (finalIds.length === 0) {
       return { success: false, error: "Tidak ada pengguna valid yang dapat dihapus." };
     }
+
+    await snapshotExamResultsForUsers(targets);
 
     await prisma.user.deleteMany({
       where: { id: { in: finalIds } }

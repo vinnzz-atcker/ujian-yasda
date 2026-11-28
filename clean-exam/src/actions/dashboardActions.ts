@@ -128,6 +128,9 @@ export async function getExams() {
             id: true,
             examId: true,
             studentId: true,
+            studentName: true,
+            studentUsername: true,
+            studentClass: true,
             score: true,
             essayScore: true,
             gradingStatus: true,
@@ -172,6 +175,17 @@ export async function getExams() {
         const pg = exam.questions.filter((q: any) => q.type !== 'ESSAY');
         const essay = exam.questions.filter((q: any) => q.type === 'ESSAY');
         exam.questions = [...pg, ...essay];
+      }
+      if (exam.results && Array.isArray(exam.results)) {
+        exam.results = exam.results.map((r: any) => ({
+          ...r,
+          student: r.student ?? {
+            id: r.studentId ?? "",
+            username: r.studentUsername || r.studentName || "Siswa (Dihapus)",
+            name: r.studentName || r.studentUsername || "Siswa (Dihapus)",
+            className: r.studentClass || null,
+          },
+        }));
       }
     });
 
@@ -231,7 +245,17 @@ export async function getStudentResultDetail(examId: string, resultId: string) {
       exam.questions = [...pg, ...essay];
     }
 
-    return { success: true, exam, result };
+    const normalizedResult = {
+      ...result,
+      student: result.student ?? {
+        id: result.studentId ?? "",
+        username: result.studentUsername || result.studentName || "Siswa (Dihapus)",
+        name: result.studentName || result.studentUsername || "Siswa (Dihapus)",
+        className: result.studentClass || null,
+      },
+    };
+
+    return { success: true, exam, result: normalizedResult };
   } catch (error) {
     return { success: false, error: "Gagal mengambil rincian jawaban siswa" };
   }

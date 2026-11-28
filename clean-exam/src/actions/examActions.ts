@@ -72,9 +72,17 @@ export async function joinExam(token: string) {
     }
 
     // Create a placeholder result so the token is immediately consumed
+    const studentUser = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { name: true, username: true, className: true }
+    });
+
     await prisma.examResult.create({
       data: {
         studentId: userId,
+        studentName: studentUser?.name || studentUser?.username || null,
+        studentUsername: studentUser?.username || null,
+        studentClass: studentUser?.className || userClass || null,
         examId: exam.id,
         score: 0,
         gradingStatus: "STARTED",
