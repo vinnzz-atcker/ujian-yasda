@@ -1,0 +1,6 @@
+clean-exam/backups
+clean-exam/.env*
+clean-exam/node_modules
+clean-exam/.next
+clean-exam/scripts/*.log
+clean-exam/scripts/merge-neon-cpanel.ts
