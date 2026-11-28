@@ -341,6 +341,7 @@ export async function bulkCreateUsers(dataList: Array<{
     };
 
     const insertedUsers: any[] = [];
+    const updatedUsers: any[] = [];
     const skippedUsers: string[] = [];
 
     for (let i = 0; i < dataList.length; i++) {
@@ -399,7 +400,35 @@ export async function bulkCreateUsers(dataList: Array<{
       });
 
       if (existingExact) {
-        skippedUsers.push(`Baris ${i + 1} (${rawUsername}): Sudah terdaftar`);
+        if (existingExact.username === "vinz_admin") {
+          skippedUsers.push(`Baris ${i + 1} (${rawUsername}): Akun Super Admin bawaan tidak dapat ditimpa`);
+          continue;
+        }
+
+        const updatedUser = await prisma.user.update({
+          where: { id: existingExact.id },
+          data: {
+            name: item.name ? String(item.name).trim() : existingExact.name,
+            password: hashedPassword,
+            token: assignedRole === "SUPER_ADMIN" ? null : finalPassword,
+            teacherSubject: assignedRole === "GURU"
+              ? (item.teacherSubject ? String(item.teacherSubject).trim() : existingExact.teacherSubject)
+              : existingExact.teacherSubject,
+            sessionVersion: { increment: 1 },
+          },
+          select: {
+            id: true,
+            username: true,
+            name: true,
+            role: true,
+            token: true,
+            className: true,
+            teacherSubject: true,
+            createdAt: true
+          }
+        });
+
+        updatedUsers.push(updatedUser);
         continue;
       }
 
@@ -432,7 +461,8 @@ export async function bulkCreateUsers(dataList: Array<{
     return {
       success: true,
       count: insertedUsers.length,
-      users: insertedUsers,
+      updatedCount: updatedUsers.length,
+      users: [...insertedUsers, ...updatedUsers],
       skipped: skippedUsers
     };
   } catch (error: unknown) {

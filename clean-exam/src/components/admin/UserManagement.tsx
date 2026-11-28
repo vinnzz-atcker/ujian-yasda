@@ -315,10 +315,16 @@ export function UserManagement({ initialUsers = [], allowedRoles = ["MURID", "GU
 
         const res = await bulkCreateUsers(parsedUsers);
         if (res.success && res.users) {
-          setUsers(prev => sortUsers([...res.users, ...prev]));
-          let msg = `Berhasil mengimpor ${res.count} pengguna!`;
+          const returnedIds = new Set(res.users.map((u: UIUser) => u.id));
+          setUsers(prev => sortUsers([
+            ...res.users,
+            ...prev.filter(u => !returnedIds.has(u.id))
+          ]));
+          const createdCount = res.count || 0;
+          const updatedCount = res.updatedCount || 0;
+          let msg = `Impor selesai: ${createdCount} pengguna baru ditambahkan, ${updatedCount} pengguna lama ditimpa (password/nama diperbarui).`;
           if (res.skipped && res.skipped.length > 0) {
-            msg += `\n\nCatatan: ${res.skipped.length} pengguna dilewati (karena username sudah terdaftar atau tidak valid).`;
+            msg += `\n\nCatatan: ${res.skipped.length} baris dilewati (tidak valid / di luar wewenang).`;
           }
           alert(msg);
         } else {
