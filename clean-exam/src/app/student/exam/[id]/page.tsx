@@ -316,7 +316,7 @@ export default function ExamRoom({ params }: { params: Promise<{ id: string }> }
     <AntiCheatWrapper 
       examId={examId} 
       onAutoSubmit={handleAutoSubmit} 
-      isDisabled={showSubmitModal || isSubmitting}
+      isDisabled={loading || !examData || !!error || showSubmitModal || isSubmitting}
       initialViolations={examData?.savedViolations || 0}
       onViolation={handleViolationRecorded}
     >

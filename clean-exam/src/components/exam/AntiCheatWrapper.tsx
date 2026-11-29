@@ -39,29 +39,25 @@ export function AntiCheatWrapper({
 
   const storageKey = `exam_violations_${examId}`;
 
-  const [violations, setViolations] = useState(() => {
-    let count = 0;
-    if (typeof window !== 'undefined') {
-      const stored = localStorage.getItem(storageKey);
-      if (stored) count = Math.max(count, parseInt(stored, 10) || 0);
-    }
-    if (typeof initialViolations === 'number') {
-      count = Math.max(count, initialViolations);
-    }
-    return count;
-  });
+  const [violations, setViolations] = useState(0);
+  const showWarningRef = useRef(false);
 
+  // Sinkronkan jumlah pelanggaran dengan server saat ujian dimuat (agar reset ujian oleh admin benar-benar mulai dari 0)
   useEffect(() => {
-    if (typeof initialViolations === 'number' && initialViolations > violations) {
+    if (typeof initialViolations === 'number') {
       setViolations(initialViolations);
       try {
         localStorage.setItem(storageKey, initialViolations.toString());
       } catch {}
     }
-  }, [initialViolations, storageKey, violations]);
+  }, [initialViolations, storageKey]);
 
   const [showWarning, setShowWarning] = useState(false);
   const [isTabInactive, setIsTabInactive] = useState(false);
+
+  useEffect(() => {
+    showWarningRef.current = showWarning;
+  }, [showWarning]);
 
   // Kunci scroll halaman di belakang modal agar tidak bisa digeser saat peringatan muncul
   useEffect(() => {
@@ -235,25 +231,25 @@ export function AntiCheatWrapper({
       });
     };
 
-    const scheduleRealTimeViolationCheck = () => {
-      if (disabledRef.current || isUnloading || pageJustLoaded || violationFiredForCurrentLeave) return;
+    const scheduleRealTimeViolationCheck = (delayMs: number) => {
+      if (disabledRef.current || isUnloading || pageJustLoaded || violationFiredForCurrentLeave || showWarningRef.current) return;
       if (leaveCheckTimer) return;
       leaveCheckTimer = setTimeout(() => {
         leaveCheckTimer = null;
-        if (!disabledRef.current && !isUnloading && !violationFiredForCurrentLeave && (document.hidden || !document.hasFocus())) {
+        if (!disabledRef.current && !isUnloading && !violationFiredForCurrentLeave && !showWarningRef.current && (document.hidden || !document.hasFocus())) {
           violationFiredForCurrentLeave = true;
           handleViolation();
         }
-      }, MIN_AWAY_DURATION_MS);
+      }, delayMs);
     };
 
-    // Deteksi Pindah Tab / Layar Mati / Minimize Browser (Real-time)
+    // Deteksi Pindah Tab / Layar Mati / Minimize Browser (Real-time: 250ms)
     const handleVisibilityChange = () => {
       if (disabledRef.current || isUnloading) return;
 
       if (document.hidden) {
         hiddenTimestamp = Date.now();
-        scheduleRealTimeViolationCheck();
+        scheduleRealTimeViolationCheck(MIN_AWAY_DURATION_MS);
       } else {
         if (leaveCheckTimer) {
           clearTimeout(leaveCheckTimer);
@@ -262,7 +258,7 @@ export function AntiCheatWrapper({
         if (hiddenTimestamp > 0) {
           const awayDuration = Date.now() - hiddenTimestamp;
           hiddenTimestamp = 0;
-          if (!violationFiredForCurrentLeave && awayDuration >= MIN_AWAY_DURATION_MS) {
+          if (!violationFiredForCurrentLeave && !showWarningRef.current && awayDuration >= MIN_AWAY_DURATION_MS) {
             violationFiredForCurrentLeave = true;
             handleViolation();
           }
@@ -273,11 +269,11 @@ export function AntiCheatWrapper({
       }
     };
 
-    // Deteksi Hilang Fokus (Split Screen Android, Pop-up Window, Jendela Bersebelahan di Laptop)
+    // Deteksi Hilang Fokus (Split Screen Android, Pop-up Window, Jendela Bersebelahan di Laptop: 600ms)
     const handleWindowBlur = () => {
-      if (disabledRef.current || isUnloading || pageJustLoaded) return;
+      if (disabledRef.current || isUnloading || pageJustLoaded || showWarningRef.current) return;
       blurTimestamp = Date.now();
-      scheduleRealTimeViolationCheck();
+      scheduleRealTimeViolationCheck(600);
     };
 
     const handleWindowFocus = () => {
@@ -288,7 +284,7 @@ export function AntiCheatWrapper({
       if (blurTimestamp > 0) {
         const awayDuration = Date.now() - blurTimestamp;
         blurTimestamp = 0;
-        if (!violationFiredForCurrentLeave && awayDuration >= MIN_AWAY_DURATION_MS) {
+        if (!violationFiredForCurrentLeave && !showWarningRef.current && awayDuration >= 600) {
           violationFiredForCurrentLeave = true;
           handleViolation();
         }
