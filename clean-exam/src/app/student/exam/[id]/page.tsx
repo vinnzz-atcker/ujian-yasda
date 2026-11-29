@@ -320,7 +320,7 @@ export default function ExamRoom({ params }: { params: Promise<{ id: string }> }
       initialViolations={examData?.savedViolations || 0}
       onViolation={handleViolationRecorded}
     >
-      <div className="min-h-[100dvh] bg-[#030305] flex flex-col relative overflow-x-hidden selection:bg-blue-500/30">
+      <div className="min-h-[100dvh] bg-[#030305] flex flex-col relative overflow-x-clip selection:bg-blue-500/30">
         
         {/* Fixed Background from Login */}
         <div className="fixed inset-0 bg-[#030305] -z-20"></div>
@@ -358,7 +358,7 @@ export default function ExamRoom({ params }: { params: Promise<{ id: string }> }
         </header>
 
         {/* Konten Utama - Tambahkan translate="no" className="notranslate" agar Google Translate tidak merusak React State */}
-        <main translate="no" className="notranslate flex-1 max-w-7xl w-full mx-auto p-4 md:p-8 grid grid-cols-1 lg:grid-cols-4 gap-8 md:gap-10 min-w-0 overflow-x-hidden">
+        <main translate="no" className="notranslate flex-1 max-w-7xl w-full mx-auto p-4 md:p-8 grid grid-cols-1 lg:grid-cols-4 gap-8 md:gap-10 min-w-0 overflow-x-clip">
           
           {/* Navigasi Soal */}
           <aside className="lg:col-span-1 order-2 lg:order-1 relative z-10 min-w-0">

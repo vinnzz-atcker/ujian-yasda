@@ -27,9 +27,9 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased overscroll-none overflow-x-hidden`}
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased overscroll-none overflow-x-clip`}
     >
-      <body className="min-h-full flex flex-col overscroll-none overflow-x-hidden">
+      <body className="min-h-full flex flex-col overscroll-none overflow-x-clip">
         {children}
         <Analytics />
         <SpeedInsights />
