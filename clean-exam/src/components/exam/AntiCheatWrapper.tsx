@@ -343,8 +343,8 @@ export function AntiCheatWrapper({
   // ────────────────────────────────────────────────────────────────
   if (isTabInactive) {
     return (
-      <div className="fixed inset-0 bg-slate-950/95 z-[9999] flex items-center justify-center p-3 sm:p-5 backdrop-blur-md">
-        <div className="bg-white rounded-2xl w-full max-w-[calc(100vw-1.5rem)] sm:max-w-sm max-h-[92dvh] overflow-y-auto p-5 sm:p-6 md:p-8 text-center shadow-2xl mx-auto animate-in fade-in zoom-in-95 duration-200">
+      <div className="fixed inset-0 w-full h-full bg-slate-950/95 z-[9999] flex items-center justify-center p-4 backdrop-blur-md">
+        <div className="bg-white rounded-2xl w-full max-w-sm max-h-[90dvh] overflow-y-auto p-5 sm:p-6 md:p-8 text-center shadow-2xl mx-auto">
           <div className="w-12 h-12 sm:w-14 sm:h-14 bg-amber-100 rounded-full flex items-center justify-center mx-auto mb-3 sm:mb-4">
             <svg className="w-6 h-6 sm:w-7 sm:h-7 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
@@ -371,8 +371,8 @@ export function AntiCheatWrapper({
   return (
     <>
       {showWarning && (
-        <div className="fixed inset-0 bg-slate-900/80 z-[9999] flex items-center justify-center p-3 sm:p-5 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl w-full max-w-[calc(100vw-1.5rem)] sm:max-w-md max-h-[92dvh] overflow-y-auto p-4 sm:p-6 md:p-8 text-center shadow-2xl mx-auto">
+        <div className="fixed inset-0 w-full h-full bg-slate-900/80 z-[9999] flex items-center justify-center p-4 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl w-full max-w-sm sm:max-w-md max-h-[90dvh] overflow-y-auto p-5 sm:p-6 md:p-8 text-center shadow-2xl mx-auto">
             <div className="w-11 h-11 sm:w-14 sm:h-14 bg-amber-100 rounded-full flex items-center justify-center mx-auto mb-3 sm:mb-4">
               <svg className="w-6 h-6 sm:w-7 sm:h-7 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />

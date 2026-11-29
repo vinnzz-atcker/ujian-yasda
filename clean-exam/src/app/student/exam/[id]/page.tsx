@@ -358,10 +358,10 @@ export default function ExamRoom({ params }: { params: Promise<{ id: string }> }
         </header>
 
         {/* Konten Utama - Tambahkan translate="no" className="notranslate" agar Google Translate tidak merusak React State */}
-        <main translate="no" className="notranslate flex-1 max-w-7xl w-full mx-auto p-4 md:p-8 grid grid-cols-1 lg:grid-cols-4 gap-8 md:gap-10">
+        <main translate="no" className="notranslate flex-1 max-w-7xl w-full mx-auto p-4 md:p-8 grid grid-cols-1 lg:grid-cols-4 gap-8 md:gap-10 min-w-0 overflow-x-hidden">
           
           {/* Navigasi Soal */}
-          <aside className="lg:col-span-1 order-2 lg:order-1 relative z-10">
+          <aside className="lg:col-span-1 order-2 lg:order-1 relative z-10 min-w-0">
             <div className="bg-white rounded-3xl border border-slate-100 p-5 lg:p-6 lg:sticky lg:top-28 shadow-xl shadow-black/10">
               <h3 className="font-bold text-slate-800 mb-4 md:mb-6 hidden lg:block text-lg border-b border-slate-100 pb-4">Navigasi Soal</h3>
               <div className="flex overflow-x-auto lg:grid lg:grid-cols-5 gap-2 lg:gap-2 xl:gap-3 pb-2 md:pb-0 scrollbar-hide">
