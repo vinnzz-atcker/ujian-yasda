@@ -61,10 +61,9 @@ export function AntiCheatWrapper({
   // Deteksi perangkat mobile
   const isMobile = typeof window !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
 
-  // Toleransi pelanggaran KETAT:
-  // - HP: Maksimal 3x (1: Peringatan keras, 2: Peringatan terakhir, 3: AUTO-SUBMIT)
-  // - Laptop/PC: Maksimal 2x (1: Peringatan keras, 2: AUTO-SUBMIT)
-  const MAX_VIOLATIONS = isMobile ? 3 : 2;
+  // Toleransi pelanggaran KETAT (Semua Perangkat: HP & Laptop/PC):
+  // Maksimal 3x (1: Peringatan keras, 2: Peringatan terakhir, 3: AUTO-SUBMIT & kembali ke portal token)
+  const MAX_VIOLATIONS = 3;
 
   // Jeda antar pelanggaran (agar tidak double trigger dalam 1 kejadian)
   const VIOLATION_COOLDOWN_MS = 2000;
