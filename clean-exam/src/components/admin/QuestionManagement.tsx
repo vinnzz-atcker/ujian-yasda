@@ -564,6 +564,46 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
     XLSX.writeFile(workbook, safeFileName);
   };
 
+  const handleExportExamSessions = () => {
+    const sourceExams =
+      filterClassification === "ACTIVE"
+        ? activeExams
+        : filterClassification === "IDLE"
+          ? idleExams
+          : filteredByTypeExams;
+
+    if (!sourceExams || sourceExams.length === 0) {
+      alert("Tidak ada sesi ujian yang dapat diekspor.");
+      return;
+    }
+
+    const sortedExams = [...sourceExams].sort((a, b) => {
+      const typeCmp = (a.examType || "").localeCompare(b.examType || "", undefined, { numeric: true, sensitivity: "base" });
+      if (typeCmp !== 0) return typeCmp;
+      const subCmp = (a.subject || "").localeCompare(b.subject || "", undefined, { numeric: true, sensitivity: "base" });
+      if (subCmp !== 0) return subCmp;
+      return (a.targetClass || "").localeCompare(b.targetClass || "", undefined, { numeric: true, sensitivity: "base" });
+    });
+
+    const dataToExport = sortedExams.map((exam, index) => ({
+      "No": index + 1,
+      "Sesi / Tipe Ujian": exam.examType || "-",
+      "Mata Pelajaran": exam.subject || "-",
+      "Kelas": exam.targetClass || "Semua Kelas",
+      "Token": exam.token || "-",
+      "Durasi (Menit)": exam.duration || 60,
+      "Jumlah Soal": exam.questions?.length || 0,
+      "Jumlah Siswa": exam.results?.length || 0,
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(dataToExport);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Daftar Mapel & Token");
+
+    const label = selectedExamType === "ALL" ? "Semua_Sesi" : selectedExamType.replace(/[^a-z0-9]/gi, "_");
+    XLSX.writeFile(workbook, `Daftar_Mapel_Token_${label}.xlsx`);
+  };
+
   const renderExamCard = (exam: any) => {
     const isExpanded = expandedExam === exam.id;
     const startedStudents = exam.results?.filter((r: any) => r.gradingStatus === "STARTED") || [];
@@ -1052,8 +1092,17 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
             </div>
           </button>
 
-          {/* Quick Filter Classification Tabs */}
-          <div className="flex items-center gap-1.5 bg-slate-200/70 p-1 rounded-xl text-xs font-semibold self-start sm:self-auto">
+          {/* Quick Filter Classification Tabs & Export Mapel/Token */}
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={handleExportExamSessions}
+              className="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 bg-emerald-50 text-emerald-700 border border-emerald-300 hover:bg-emerald-100 shadow-xs transition-colors"
+              title="Ekspor daftar mapel, kelas, dan token sesuai filter aktif ke Excel"
+            >
+              <Download className="w-3.5 h-3.5" /> Export Mapel & Token
+            </button>
+            <div className="flex items-center gap-1.5 bg-slate-200/70 p-1 rounded-xl text-xs font-semibold">
             <button
               type="button"
               onClick={() => setFilterClassification("ALL")}
@@ -1087,6 +1136,7 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
             >
               Belum Ada Siswa ({idleExams.length})
             </button>
+            </div>
           </div>
         </div>
 
