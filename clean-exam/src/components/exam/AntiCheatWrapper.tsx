@@ -58,6 +58,21 @@ export function AntiCheatWrapper({
   const [showWarning, setShowWarning] = useState(false);
   const [isTabInactive, setIsTabInactive] = useState(false);
 
+  // Kunci scroll halaman di belakang modal agar tidak bisa digeser saat peringatan muncul
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (showWarning || isTabInactive) {
+      const prevHtmlOverflow = document.documentElement.style.overflow;
+      const prevBodyOverflow = document.body.style.overflow;
+      document.documentElement.style.overflow = 'hidden';
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.documentElement.style.overflow = prevHtmlOverflow;
+        document.body.style.overflow = prevBodyOverflow;
+      };
+    }
+  }, [showWarning, isTabInactive]);
+
   // Deteksi perangkat mobile
   const isMobile = typeof window !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
 
@@ -343,20 +358,20 @@ export function AntiCheatWrapper({
   // ────────────────────────────────────────────────────────────────
   if (isTabInactive) {
     return (
-      <div className="fixed inset-0 w-full h-full bg-slate-950/95 z-[9999] flex items-center justify-center p-4 backdrop-blur-md">
-        <div className="bg-white rounded-2xl w-full max-w-sm max-h-[90dvh] overflow-y-auto p-5 sm:p-6 md:p-8 text-center shadow-2xl mx-auto">
-          <div className="w-12 h-12 sm:w-14 sm:h-14 bg-amber-100 rounded-full flex items-center justify-center mx-auto mb-3 sm:mb-4">
-            <svg className="w-6 h-6 sm:w-7 sm:h-7 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <div className="fixed inset-0 bg-slate-950/95 z-[9999] flex items-center justify-center p-4 backdrop-blur-md overscroll-none touch-none">
+        <div className="bg-white rounded-2xl w-full max-w-md max-h-[90dvh] overflow-y-auto p-6 sm:p-8 text-center shadow-2xl mx-auto touch-auto">
+          <div className="w-14 h-14 bg-amber-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <svg className="w-7 h-7 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
             </svg>
           </div>
-          <h2 className="text-lg sm:text-xl font-bold text-slate-900 mb-2">Sesi Dibuka di Tab Lain</h2>
-          <p className="text-slate-600 mb-5 sm:mb-6 text-xs sm:text-sm leading-relaxed">
+          <h2 className="text-xl font-bold text-slate-900 mb-2">Sesi Dibuka di Tab Lain</h2>
+          <p className="text-slate-600 mb-6 text-sm sm:text-base leading-relaxed">
             Ujian ini sedang dibuka di tab lain. Untuk menjaga keamanan dan mencegah hilangnya jawaban, hanya <strong>1 tab aktif</strong> yang dapat digunakan.
           </p>
           <button
             onClick={handleTakeOverTab}
-            className="w-full bg-blue-600 text-white font-bold py-3 rounded-xl hover:bg-blue-700 active:scale-[0.98] transition-all text-sm shadow-md"
+            className="w-full bg-blue-600 text-white font-bold py-3.5 rounded-xl hover:bg-blue-700 active:scale-[0.98] transition-all text-sm sm:text-base shadow-md"
           >
             Lanjutkan di Tab Ini
           </button>
@@ -371,32 +386,32 @@ export function AntiCheatWrapper({
   return (
     <>
       {showWarning && (
-        <div className="fixed inset-0 w-full h-full bg-slate-900/80 z-[9999] flex items-center justify-center p-4 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl w-full max-w-sm sm:max-w-md max-h-[90dvh] overflow-y-auto p-5 sm:p-6 md:p-8 text-center shadow-2xl mx-auto">
-            <div className="w-11 h-11 sm:w-14 sm:h-14 bg-amber-100 rounded-full flex items-center justify-center mx-auto mb-3 sm:mb-4">
-              <svg className="w-6 h-6 sm:w-7 sm:h-7 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <div className="fixed inset-0 bg-slate-900/80 z-[9999] flex items-center justify-center p-4 backdrop-blur-sm overscroll-none touch-none">
+          <div className="bg-white rounded-2xl w-full max-w-md max-h-[90dvh] overflow-y-auto p-6 sm:p-8 text-center shadow-2xl mx-auto touch-auto">
+            <div className="w-14 h-14 bg-amber-100 rounded-full flex items-center justify-center mx-auto mb-4">
+              <svg className="w-7 h-7 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
               </svg>
             </div>
-            <h2 className="text-lg sm:text-2xl font-bold text-red-600 mb-1.5 sm:mb-2 tracking-tight">⚠️ Peringatan Pelanggaran!</h2>
-            <p className="text-slate-800 mb-2.5 text-xs sm:text-sm md:text-base leading-relaxed font-semibold">
+            <h2 className="text-xl sm:text-2xl font-bold text-red-600 mb-2 tracking-tight">⚠️ Peringatan Pelanggaran!</h2>
+            <p className="text-slate-800 mb-3 text-sm sm:text-base leading-relaxed font-semibold">
               Sistem mendeteksi Anda meninggalkan lembar ujian (pindah tab, split-screen, atau membuka aplikasi lain).
             </p>
-            <div className="bg-red-50 border border-red-200 rounded-xl p-2.5 sm:p-3 mb-3 text-xs sm:text-sm text-red-700 font-medium">
-              Pelanggaran ke-<strong className="text-red-900 font-extrabold text-sm sm:text-base mx-1">{violations}</strong> dari batas toleransi <strong className="text-slate-900 font-bold mx-1">{MAX_VIOLATIONS}</strong>.
-              <p className="mt-1 text-slate-600 text-[11px] sm:text-xs">
+            <div className="bg-red-50 border border-red-200 rounded-xl p-3 sm:p-4 mb-4 text-sm sm:text-base text-red-700 font-medium">
+              Pelanggaran ke-<strong className="text-red-900 font-extrabold text-base sm:text-lg mx-1">{violations}</strong> dari batas toleransi <strong className="text-slate-900 font-bold text-base sm:text-lg mx-1">{MAX_VIOLATIONS}</strong>.
+              <p className="mt-1.5 text-slate-600 text-xs sm:text-sm">
                 Aktivitas ini direkam dan dilaporkan secara real-time ke pengawas ujian.
               </p>
             </div>
             {violations >= MAX_VIOLATIONS - 1 && (
-              <div className="mb-3 sm:mb-4 text-red-800 font-bold bg-amber-50 p-2.5 rounded-xl border border-amber-300 text-[11px] sm:text-xs text-left flex items-start gap-2">
-                <span className="text-sm sm:text-base shrink-0">🚨</span>
+              <div className="mb-4 text-red-800 font-bold bg-amber-50 p-3 rounded-xl border border-amber-300 text-xs sm:text-sm text-left flex items-start gap-2">
+                <span className="text-base shrink-0">🚨</span>
                 <span><strong>PERINGATAN TERAKHIR:</strong> Jika Anda meninggalkan ujian 1 kali lagi, ujian akan <u>otomatis terkirim (AUTO-SUBMIT)</u> dan ditandai <u>CURANG</u>!</span>
               </div>
             )}
             <button
               onClick={() => setShowWarning(false)}
-              className="w-full bg-blue-600 text-white font-bold py-2.5 sm:py-3 text-xs sm:text-sm md:text-base rounded-xl hover:bg-blue-700 active:scale-[0.98] transition-all shadow-md shadow-blue-600/30"
+              className="w-full bg-blue-600 text-white font-bold py-3 sm:py-3.5 text-sm sm:text-base rounded-xl hover:bg-blue-700 active:scale-[0.98] transition-all shadow-md shadow-blue-600/30"
             >
               Saya Mengerti & Lanjut Mengerjakan
             </button>
