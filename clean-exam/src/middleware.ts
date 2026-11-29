@@ -95,10 +95,10 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // Protect /manage route (Teacher, Admin, and Pengawas can access)
+  // Protect /manage route (Teacher and Admin only, not Pengawas)
   if (path.startsWith('/manage')) {
     if (!userId) return NextResponse.redirect(new URL('/', request.url));
-    if (userRole !== 'GURU' && userRole !== 'SUPER_ADMIN' && userRole !== 'PENGAWAS') {
+    if (userRole !== 'GURU' && userRole !== 'SUPER_ADMIN') {
       return NextResponse.redirect(new URL('/403', request.url));
     }
   }

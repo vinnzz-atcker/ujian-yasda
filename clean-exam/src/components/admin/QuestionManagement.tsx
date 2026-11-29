@@ -114,7 +114,7 @@ const formatMathText = (text: string) => {
   });
 };
 
-export function QuestionManagement({ exams = [], availableClasses = [], availableSubjects = [] }: { exams: UIExam[], availableClasses?: string[], availableSubjects?: string[] }) {
+export function QuestionManagement({ exams = [], availableClasses = [], availableSubjects = [], isPengawas = false }: { exams: UIExam[], availableClasses?: string[], availableSubjects?: string[], isPengawas?: boolean }) {
   const [localExams, setLocalExams] = useState<UIExam[]>(exams);
 
   React.useEffect(() => {
@@ -687,13 +687,15 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
             </div>
           </div>
           <div className="flex items-center gap-2 self-end md:self-auto">
-            <button 
-              onClick={(e) => handleDeleteExam(e, exam.id)}
-              className="text-red-500 hover:bg-red-50 p-2 rounded-md transition-colors"
-              title="Hapus Ujian"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
+            {!isPengawas && (
+              <button 
+                onClick={(e) => handleDeleteExam(e, exam.id)}
+                className="text-red-500 hover:bg-red-50 p-2 rounded-md transition-colors"
+                title="Hapus Ujian"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )}
             {isExpanded ? <ChevronUp className="text-slate-400" /> : <ChevronDown className="text-slate-400" />}
           </div>
         </div>
@@ -702,17 +704,19 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
           <div className="p-4 md:p-6 bg-white border-t border-slate-200">
             
             {/* View / Manage Questions Link */}
-            <div className="mb-8 flex items-center justify-between bg-blue-50/50 p-4 rounded-xl border border-blue-100">
-              <div>
-                <h4 className="font-semibold text-slate-800">Manajemen Soal ({exam.questions?.length || 0} Soal)</h4>
-                <p className="text-xs text-slate-500 mt-1">Tambah, edit, atau hapus soal untuk ujian ini di halaman khusus.</p>
+            {!isPengawas && (
+              <div className="mb-8 flex items-center justify-between bg-blue-50/50 p-4 rounded-xl border border-blue-100">
+                <div>
+                  <h4 className="font-semibold text-slate-800">Manajemen Soal ({exam.questions?.length || 0} Soal)</h4>
+                  <p className="text-xs text-slate-500 mt-1">Tambah, edit, atau hapus soal untuk ujian ini di halaman khusus.</p>
+                </div>
+                <Link href={`/manage/exam/${exam.id}/questions`}>
+                  <Button variant="primary" className="flex items-center gap-2 shadow-sm">
+                    <ExternalLink className="w-4 h-4" /> Lihat / Kelola Soal
+                  </Button>
+                </Link>
               </div>
-              <Link href={`/manage/exam/${exam.id}/questions`}>
-                <Button variant="primary" className="flex items-center gap-2 shadow-sm">
-                  <ExternalLink className="w-4 h-4" /> Lihat / Kelola Soal
-                </Button>
-              </Link>
-            </div>
+            )}
 
             <div className="pt-2">
               <div className="flex items-center justify-between mb-4">
@@ -875,10 +879,13 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
   return (
     <Card className="mt-8 shadow-sm border-slate-200/60 rounded-2xl overflow-hidden">
       <CardHeader className="flex flex-row justify-between items-center border-b border-slate-100 bg-slate-50/50 pb-4">
-        <h2 className="text-xl font-bold text-slate-900 tracking-tight">Manajemen Soal & Ujian</h2>
+        <h2 className="text-xl font-bold text-slate-900 tracking-tight">
+          {isPengawas ? "Pengawasan Sesi Ujian" : "Manajemen Soal & Ujian"}
+        </h2>
       </CardHeader>
       <CardContent className="pt-6">
         
+        {!isPengawas && (
         <div className="bg-white p-5 md:p-6 rounded-xl border border-slate-200/60 shadow-sm mb-8">
           <h3 className="font-semibold text-slate-800 mb-5 flex items-center gap-2">
             <BookOpen className="w-4 h-4 text-blue-600" /> Buat Sesi Ujian Baru
@@ -1023,6 +1030,7 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
             </div>
           </form>
         </div>
+        )}
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 bg-slate-50/70 p-3 md:p-4 rounded-xl border border-slate-200/80">
           <button 

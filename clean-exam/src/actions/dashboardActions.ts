@@ -373,10 +373,7 @@ export async function getPendingResultIds() {
 
 export async function createExam(examType: string, subject: string, targetClass: string, duration: number = 60, isAIGradingEnabled: boolean = true, customToken?: string) {
   try {
-    const auth = await checkAuth(["SUPER_ADMIN", "GURU", "PENGAWAS"]);
-    if (auth.userRole === "PENGAWAS" && !isExamTypeAllowedForPengawas(examType, auth.allowedExamTypes)) {
-      return { success: false, error: "Akses ditolak: Anda hanya dapat membuat ujian untuk sesi yang diizinkan oleh Super Admin." };
-    }
+    await checkAuth(["SUPER_ADMIN", "GURU"]);
     
     const generateToken = () => {
       const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';

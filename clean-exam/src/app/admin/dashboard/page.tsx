@@ -154,8 +154,8 @@ export default async function AdminDashboard() {
         <UserManagement initialUsers={users} availableExamTypes={availableExamTypes} />
       )}
 
-      {/* MANAJEMEN SOAL (CRUD) */}
-      <QuestionManagement exams={exams} availableClasses={availableClasses} />
+      {/* MANAJEMEN SOAL (CRUD) / PENGAWASAN UJIAN */}
+      <QuestionManagement exams={exams} availableClasses={availableClasses} isPengawas={isPengawas} />
       
       </div>
     </div>
