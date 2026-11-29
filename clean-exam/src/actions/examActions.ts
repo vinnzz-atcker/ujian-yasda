@@ -117,6 +117,7 @@ export async function getExamData(examId: string) {
           select: {
             id: true,
             type: true,
+            passage: true,
             text: true,
             optionA: true,
             optionB: true,
