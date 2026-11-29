@@ -7,6 +7,13 @@ import { gradeEssay } from "@/lib/ai";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 
+function isExamTypeAllowedForPengawas(examType: string, allowedExamTypes: string | null | undefined): boolean {
+  if (!allowedExamTypes || allowedExamTypes.trim() === "") return false;
+  if (allowedExamTypes.trim().toUpperCase() === "ALL") return true;
+  const allowed = allowedExamTypes.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean);
+  return allowed.includes((examType || "").trim().toLowerCase());
+}
+
 async function checkAuth(allowedRoles: string[]) {
   const session = await getSession();
   if (!session) {
@@ -15,15 +22,34 @@ async function checkAuth(allowedRoles: string[]) {
 
   let userRole = session.userRole as string;
   const userId = session.userId as string;
+  let allowedExamTypes: string | null = null;
 
-  if (!userRole && userId) {
-    const user = await prisma.user.findUnique({ where: { id: userId } });
-    if (user) userRole = user.role;
+  if (userId && (!userRole || userRole === "PENGAWAS")) {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true, allowedExamTypes: true }
+    });
+    if (user) {
+      userRole = user.role;
+      allowedExamTypes = user.allowedExamTypes;
+    }
   }
 
   if (!userRole || !allowedRoles.includes(userRole)) {
     redirect("/api/auth/logout");
   }
+
+  return { userId, userRole, allowedExamTypes };
+}
+
+async function verifyPengawasExamAccess(auth: { userRole: string; allowedExamTypes: string | null }, examId: string) {
+  if (auth.userRole !== "PENGAWAS") return true;
+  const exam = await prisma.exam.findUnique({
+    where: { id: examId },
+    select: { examType: true }
+  });
+  if (!exam) return false;
+  return isExamTypeAllowedForPengawas(exam.examType, auth.allowedExamTypes);
 }
 
 export async function getDashboardStats() {
@@ -34,6 +60,7 @@ export async function getDashboardStats() {
     let userRole = session?.userRole;
     let userClassName = null;
     let userTeacherSubject = null;
+    let userAllowedExamTypes: string | null = null;
 
     if (userId) {
       const user = await prisma.user.findUnique({ where: { id: userId } });
@@ -41,6 +68,7 @@ export async function getDashboardStats() {
         userRole = user.role;
         userClassName = user.className;
         userTeacherSubject = user.teacherSubject;
+        userAllowedExamTypes = user.allowedExamTypes;
       }
     }
 
@@ -88,6 +116,14 @@ export async function getDashboardStats() {
          const examClasses = exam.targetClass.split(",").map(c => c.trim().toLowerCase());
          return examClasses.some(c => allowedClasses.includes(c));
        }).length;
+    } else if (userRole === "PENGAWAS") {
+      const allActivePengawasExams = await prisma.exam.findMany({
+        where: examWhereClause,
+        select: { examType: true }
+      });
+      activeExams = allActivePengawasExams.filter((exam) =>
+        isExamTypeAllowedForPengawas(exam.examType, userAllowedExamTypes)
+      ).length;
     }
     
     return { totalUsers, activeExams };
@@ -104,6 +140,7 @@ export async function getExams() {
     let userRole = session?.userRole;
     let userClassName = null;
     let userTeacherSubject = null;
+    let userAllowedExamTypes: string | null = null;
 
     if (userId) {
       const user = await prisma.user.findUnique({ where: { id: userId } });
@@ -111,6 +148,7 @@ export async function getExams() {
         userRole = user.role;
         userClassName = user.className;
         userTeacherSubject = user.teacherSubject;
+        userAllowedExamTypes = user.allowedExamTypes;
       }
     }
 
@@ -167,6 +205,10 @@ export async function getExams() {
          const examClasses = exam.targetClass.split(",").map(c => c.trim().toLowerCase());
          return examClasses.some(c => allowedClasses.includes(c));
        });
+    } else if (userRole === "PENGAWAS") {
+      exams = exams.filter((exam) =>
+        isExamTypeAllowedForPengawas(exam.examType, userAllowedExamTypes)
+      );
     }
 
     // Urutkan soal di setiap ujian: PG terlebih dahulu, lalu ESSAY (stabil)
@@ -197,7 +239,10 @@ export async function getExams() {
 
 export async function getExamQuestions(examId: string) {
   try {
-    await checkAuth(["SUPER_ADMIN", "GURU"]);
+    const auth = await checkAuth(["SUPER_ADMIN", "GURU", "PENGAWAS"]);
+    if (!(await verifyPengawasExamAccess(auth, examId))) {
+      return { success: false, error: "Akses ditolak: Sesi ujian ini di luar izin Pengawas Anda." };
+    }
     const exam = await prisma.exam.findUnique({
       where: { id: examId },
       include: {
@@ -221,7 +266,10 @@ export async function getExamQuestions(examId: string) {
 
 export async function getStudentResultDetail(examId: string, resultId: string) {
   try {
-    await checkAuth(["SUPER_ADMIN", "GURU"]);
+    const auth = await checkAuth(["SUPER_ADMIN", "GURU", "PENGAWAS"]);
+    if (!(await verifyPengawasExamAccess(auth, examId))) {
+      return { success: false, error: "Akses ditolak: Sesi ujian ini di luar izin Pengawas Anda." };
+    }
     const [exam, result] = await Promise.all([
       prisma.exam.findUnique({
         where: { id: examId },
@@ -270,6 +318,7 @@ export async function getPendingResultIds() {
     let userRole = session?.userRole;
     let userClassName = null;
     let userTeacherSubject = null;
+    let userAllowedExamTypes: string | null = null;
 
     if (userId) {
       const user = await prisma.user.findUnique({ where: { id: userId } });
@@ -277,12 +326,14 @@ export async function getPendingResultIds() {
         userRole = user.role;
         userClassName = user.className;
         userTeacherSubject = user.teacherSubject;
+        userAllowedExamTypes = user.allowedExamTypes;
       }
     }
 
     let exams = await prisma.exam.findMany({
       select: { 
         id: true, 
+        examType: true,
         targetClass: true, 
         subject: true, 
         results: { where: { gradingStatus: "PENDING" }, select: { id: true } } 
@@ -303,6 +354,10 @@ export async function getPendingResultIds() {
          const examClasses = exam.targetClass.split(",").map(c => c.trim().toLowerCase());
          return examClasses.some(c => allowedClasses.includes(c));
        });
+    } else if (userRole === "PENGAWAS") {
+      exams = exams.filter((exam) =>
+        isExamTypeAllowedForPengawas(exam.examType, userAllowedExamTypes)
+      );
     }
 
     const pendingIds: string[] = [];
@@ -318,7 +373,10 @@ export async function getPendingResultIds() {
 
 export async function createExam(examType: string, subject: string, targetClass: string, duration: number = 60, isAIGradingEnabled: boolean = true, customToken?: string) {
   try {
-    await checkAuth(["SUPER_ADMIN", "GURU"]);
+    const auth = await checkAuth(["SUPER_ADMIN", "GURU", "PENGAWAS"]);
+    if (auth.userRole === "PENGAWAS" && !isExamTypeAllowedForPengawas(examType, auth.allowedExamTypes)) {
+      return { success: false, error: "Akses ditolak: Anda hanya dapat membuat ujian untuk sesi yang diizinkan oleh Super Admin." };
+    }
     
     const generateToken = () => {
       const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -405,7 +463,7 @@ export async function createExam(examType: string, subject: string, targetClass:
 
 export async function updateExam(id: string, data: { examType?: string, subject?: string, targetClass?: string, duration?: number, isAIGradingEnabled?: boolean, token?: string }) {
   try {
-    await checkAuth(["SUPER_ADMIN", "GURU"]);
+    await checkAuth(["SUPER_ADMIN", "GURU", "PENGAWAS"]);
     const session = await getSession();
     const userId = session?.userId as string;
     
@@ -509,7 +567,7 @@ export async function createQuestion(data: {
   optionDImg?: string | null;
 }) {
   try {
-    await checkAuth(["SUPER_ADMIN", "GURU"]);
+    await checkAuth(["SUPER_ADMIN", "GURU", "PENGAWAS"]);
     
     if (!isValidImageUrl(data.imageUrl) || !isValidImageUrl(data.optionAImg) || !isValidImageUrl(data.optionBImg) || !isValidImageUrl(data.optionCImg) || !isValidImageUrl(data.optionDImg)) {
        return { success: false, error: "Format gambar tidak valid atau terdeteksi malware. Hanya menerima JPEG, PNG, WEBP, atau URL aman." };
@@ -552,7 +610,7 @@ export async function createQuestion(data: {
 
 export async function deleteQuestion(id: string) {
   try {
-    await checkAuth(["SUPER_ADMIN", "GURU"]);
+    await checkAuth(["SUPER_ADMIN", "GURU", "PENGAWAS"]);
     
     await prisma.question.delete({ where: { id } });
     return { success: true };
@@ -563,7 +621,7 @@ export async function deleteQuestion(id: string) {
 
 export async function deleteAllQuestions(examId: string) {
   try {
-    await checkAuth(["SUPER_ADMIN", "GURU"]);
+    await checkAuth(["SUPER_ADMIN", "GURU", "PENGAWAS"]);
     
     await prisma.question.deleteMany({ where: { examId } });
     return { success: true };
@@ -574,7 +632,7 @@ export async function deleteAllQuestions(examId: string) {
 
 export async function deleteExam(id: string) {
   try {
-    await checkAuth(["SUPER_ADMIN", "GURU"]);
+    await checkAuth(["SUPER_ADMIN", "GURU", "PENGAWAS"]);
     
     await prisma.exam.delete({ where: { id } });
     return { success: true };
@@ -585,7 +643,7 @@ export async function deleteExam(id: string) {
 
 export async function updateExamSettings(id: string, randomizeQuestions: boolean, randomizeOptions: boolean) {
   try {
-    await checkAuth(["SUPER_ADMIN", "GURU"]);
+    await checkAuth(["SUPER_ADMIN", "GURU", "PENGAWAS"]);
     
     await prisma.exam.update({
       where: { id },
@@ -599,7 +657,7 @@ export async function updateExamSettings(id: string, randomizeQuestions: boolean
 
 export async function updateQuestionSettings(id: string, isShuffled: boolean, isOptionsShuffled: boolean) {
   try {
-    await checkAuth(["SUPER_ADMIN", "GURU"]);
+    await checkAuth(["SUPER_ADMIN", "GURU", "PENGAWAS"]);
     
     await prisma.question.update({
       where: { id },
@@ -630,7 +688,7 @@ export async function updateQuestion(id: string, data: {
   optionDImg?: string | null;
 }) {
   try {
-    await checkAuth(["SUPER_ADMIN", "GURU"]);
+    await checkAuth(["SUPER_ADMIN", "GURU", "PENGAWAS"]);
     
     if (!isValidImageUrl(data.imageUrl) || !isValidImageUrl(data.optionAImg) || !isValidImageUrl(data.optionBImg) || !isValidImageUrl(data.optionCImg) || !isValidImageUrl(data.optionDImg)) {
        return { success: false, error: "Format gambar tidak valid atau terdeteksi malware. Hanya menerima JPEG, PNG, WEBP, atau URL aman." };
@@ -665,7 +723,7 @@ export async function updateQuestion(id: string, data: {
 
 export async function bulkCreateQuestions(examId: string, questions: any[]) {
   try {
-    await checkAuth(["SUPER_ADMIN", "GURU"]);
+    await checkAuth(["SUPER_ADMIN", "GURU", "PENGAWAS"]);
     
     // Validate images in all questions
     for (const q of questions) {
@@ -723,7 +781,7 @@ export async function bulkCreateQuestions(examId: string, questions: any[]) {
 
 export async function getPendingEssayPayloads(resultId: string) {
   try {
-    await checkAuth(["SUPER_ADMIN", "GURU"]);
+    await checkAuth(["SUPER_ADMIN", "GURU", "PENGAWAS"]);
     const result = await prisma.examResult.findUnique({
       where: { id: resultId },
       include: { exam: { include: { questions: { orderBy: { createdAt: 'asc' } } } } }
@@ -796,7 +854,7 @@ export async function getPendingEssayPayloads(resultId: string) {
 
 export async function gradeSingleEssayAction(questionText: string, referenceAnswer: string, studentAnswer: string) {
   try {
-    await checkAuth(["SUPER_ADMIN", "GURU"]);
+    await checkAuth(["SUPER_ADMIN", "GURU", "PENGAWAS"]);
     if (!studentAnswer || studentAnswer.trim() === "") {
       return { success: true, score: 0, reason: "Kosong (Skor: 0)" };
     }
@@ -816,7 +874,7 @@ export async function finalizeAIGrading(
   aiFeedbacks: string[]
 ) {
   try {
-    await checkAuth(["SUPER_ADMIN", "GURU"]);
+    await checkAuth(["SUPER_ADMIN", "GURU", "PENGAWAS"]);
     
     const hasEssay = totalMaxEssay > 0;
     const pgWeight = hasEssay ? 60 : 100;
@@ -846,7 +904,7 @@ export async function finalizeAIGrading(
 
 export async function deleteExamResult(resultId: string) {
   try {
-    await checkAuth(["SUPER_ADMIN", "GURU"]);
+    await checkAuth(["SUPER_ADMIN", "GURU", "PENGAWAS"]);
     await prisma.examResult.delete({
       where: { id: resultId }
     });
@@ -858,7 +916,7 @@ export async function deleteExamResult(resultId: string) {
 
 export async function forceFinalizeExamResult(resultId: string) {
   try {
-    await checkAuth(["SUPER_ADMIN", "GURU"]);
+    await checkAuth(["SUPER_ADMIN", "GURU", "PENGAWAS"]);
     const result = await prisma.examResult.findUnique({
       where: { id: resultId },
       include: { exam: { include: { questions: true } } }

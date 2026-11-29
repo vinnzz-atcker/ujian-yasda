@@ -47,6 +47,16 @@ export default async function AdminDashboard() {
   
   const rawUsername = currentUser?.name || currentUser?.username || "Admin";
   const capitalizedUsername = rawUsername.charAt(0).toUpperCase() + rawUsername.slice(1);
+  const isPengawas = currentUser?.role === "PENGAWAS";
+  const pengawasAllowedTypes = currentUser?.allowedExamTypes || "";
+
+  const availableExamTypes = Array.from(
+    new Set(
+      exams
+        .map((e: any) => (e.examType || "").trim())
+        .filter((t: string) => t !== "")
+    )
+  ) as string[];
   
   const hour = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Jakarta" })).getHours();
   let greetingTime = "Malam";
@@ -75,7 +85,9 @@ export default async function AdminDashboard() {
         <div>
           <h1 className="text-3xl font-bold text-slate-900">Selamat {greetingTime}, {currentUsername} 👋</h1>
           <p className="text-slate-500 mt-2 text-sm md:text-base bg-slate-100/50 inline-block px-3 py-1.5 rounded-lg border border-slate-200/50">
-            Pusat Kendali Sistem Ujian Berbasis Komputer
+            {isPengawas
+              ? `Mode Pengawas • Akses Sesi: ${pengawasAllowedTypes ? (pengawasAllowedTypes === "ALL" ? "Semua Sesi Ujian" : pengawasAllowedTypes) : "Belum ada sesi ditugaskan"}`
+              : "Pusat Kendali Sistem Ujian Berbasis Komputer"}
           </p>
         </div>
         <div className="flex gap-4">
@@ -137,8 +149,10 @@ export default async function AdminDashboard() {
         </Card>
       </div>
       
-      {/* MANAJEMEN PENGGUNA (CRUD) */}
-      <UserManagement initialUsers={users} />
+      {/* MANAJEMEN PENGGUNA (CRUD) - Khusus Super Admin */}
+      {!isPengawas && (
+        <UserManagement initialUsers={users} availableExamTypes={availableExamTypes} />
+      )}
 
       {/* MANAJEMEN SOAL (CRUD) */}
       <QuestionManagement exams={exams} availableClasses={availableClasses} />

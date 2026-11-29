@@ -76,7 +76,7 @@ export async function middleware(request: NextRequest) {
   // Protect routes based on role
   if (path.startsWith('/admin')) {
     if (!userId) return NextResponse.redirect(new URL('/', request.url));
-    if (userRole !== 'SUPER_ADMIN') {
+    if (userRole !== 'SUPER_ADMIN' && userRole !== 'PENGAWAS') {
       return NextResponse.redirect(new URL('/403', request.url));
     }
   }
@@ -95,17 +95,17 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // Protect /manage route (Teacher and Admin can access)
+  // Protect /manage route (Teacher, Admin, and Pengawas can access)
   if (path.startsWith('/manage')) {
     if (!userId) return NextResponse.redirect(new URL('/', request.url));
-    if (userRole !== 'GURU' && userRole !== 'SUPER_ADMIN') {
+    if (userRole !== 'GURU' && userRole !== 'SUPER_ADMIN' && userRole !== 'PENGAWAS') {
       return NextResponse.redirect(new URL('/403', request.url));
     }
   }
 
   // Prevent logged-in users from seeing the login page
   if (path === '/' && userId && userRole) {
-    if (userRole === 'SUPER_ADMIN') return NextResponse.redirect(new URL('/admin/dashboard', request.url));
+    if (userRole === 'SUPER_ADMIN' || userRole === 'PENGAWAS') return NextResponse.redirect(new URL('/admin/dashboard', request.url));
     if (userRole === 'GURU') return NextResponse.redirect(new URL('/teacher/dashboard', request.url));
     if (userRole === 'MURID') return NextResponse.redirect(new URL('/student/dashboard', request.url));
   }

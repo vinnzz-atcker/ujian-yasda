@@ -25,7 +25,7 @@ export default function Home() {
     const res = await loginUser(u, p);
 
     if (res?.success) {
-      if (res.role === "SUPER_ADMIN") router.push("/admin/dashboard");
+      if (res.role === "SUPER_ADMIN" || res.role === "PENGAWAS") router.push("/admin/dashboard");
       else if (res.role === "GURU") router.push("/teacher/dashboard");
       else if (res.role === "MURID") router.push("/student/dashboard");
     } else {

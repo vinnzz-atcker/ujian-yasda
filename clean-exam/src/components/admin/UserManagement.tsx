@@ -4,8 +4,8 @@ import React, { useState } from "react";
 import { Card, CardContent, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { Trash2, UserPlus, Download, ChevronDown, ChevronUp, RefreshCw, Upload, FileSpreadsheet } from "lucide-react";
-import { createUser, deleteUser, bulkDeleteUsers, getUsers, bulkCreateUsers } from "@/actions/userActions";
+import { Trash2, UserPlus, Download, ChevronDown, ChevronUp, RefreshCw, Upload, FileSpreadsheet, Settings2 } from "lucide-react";
+import { createUser, deleteUser, bulkDeleteUsers, getUsers, bulkCreateUsers, updatePengawasExamTypes } from "@/actions/userActions";
 import * as XLSX from "xlsx";
 
 export interface UIUser {
@@ -16,13 +16,22 @@ export interface UIUser {
   token?: string | null;
   className?: string | null;
   teacherSubject?: string | null;
+  allowedExamTypes?: string | null;
   createdAt: string | Date;
 }
 
-export function UserManagement({ initialUsers = [], allowedRoles = ["MURID", "GURU", "SUPER_ADMIN"] }: { initialUsers: UIUser[], allowedRoles?: string[] }) {
+export function UserManagement({
+  initialUsers = [],
+  allowedRoles = ["MURID", "GURU", "PENGAWAS", "SUPER_ADMIN"],
+  availableExamTypes = []
+}: {
+  initialUsers: UIUser[];
+  allowedRoles?: string[];
+  availableExamTypes?: string[];
+}) {
   const sortUsers = (userList: UIUser[]) => {
     if (!Array.isArray(userList)) return [];
-    const roleOrder: Record<string, number> = { SUPER_ADMIN: 1, GURU: 2, MURID: 3 };
+    const roleOrder: Record<string, number> = { SUPER_ADMIN: 1, PENGAWAS: 2, GURU: 3, MURID: 4 };
     return [...userList].filter(Boolean).sort((a, b) => {
       if (!a || !b) return 0;
       const roleA = a.role || "";
@@ -86,6 +95,49 @@ export function UserManagement({ initialUsers = [], allowedRoles = ["MURID", "GU
   const [className, setClassName] = useState("");
   const [teacherSubject, setTeacherSubject] = useState("");
   const [customPassword, setCustomPassword] = useState("");
+  const [selectedPengawasTypes, setSelectedPengawasTypes] = useState<string[]>([]);
+  const [editingPengawas, setEditingPengawas] = useState<UIUser | null>(null);
+  const [editingPengawasTypes, setEditingPengawasTypes] = useState<string[]>([]);
+  const [savingPengawas, setSavingPengawas] = useState(false);
+
+  const toggleExamTypeSelection = (typeName: string, current: string[], setter: (val: string[]) => void) => {
+    if (typeName === "ALL") {
+      setter(current.includes("ALL") ? [] : ["ALL"]);
+      return;
+    }
+    const withoutAll = current.filter(t => t !== "ALL");
+    if (withoutAll.includes(typeName)) {
+      setter(withoutAll.filter(t => t !== typeName));
+    } else {
+      setter([...withoutAll, typeName]);
+    }
+  };
+
+  const openEditPengawas = (user: UIUser) => {
+    const parsed = user.allowedExamTypes
+      ? user.allowedExamTypes.split(",").map(s => s.trim()).filter(Boolean)
+      : [];
+    setEditingPengawas(user);
+    setEditingPengawasTypes(parsed);
+  };
+
+  const handleSavePengawasSessions = async () => {
+    if (!editingPengawas) return;
+    if (editingPengawasTypes.length === 0) {
+      alert("Pilih minimal satu sesi ujian untuk Pengawas.");
+      return;
+    }
+    setSavingPengawas(true);
+    const joined = editingPengawasTypes.includes("ALL") ? "ALL" : editingPengawasTypes.join(", ");
+    const res = await updatePengawasExamTypes(editingPengawas.id, joined);
+    setSavingPengawas(false);
+    if (res.success && res.user) {
+      setUsers(prev => prev.map(u => u.id === editingPengawas.id ? { ...u, allowedExamTypes: res.user!.allowedExamTypes } : u));
+      setEditingPengawas(null);
+    } else {
+      alert(res.error || "Gagal menyimpan sesi ujian Pengawas.");
+    }
+  };
   
   const generateRandomToken = () => {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -125,14 +177,24 @@ export function UserManagement({ initialUsers = [], allowedRoles = ["MURID", "GU
       }
     }
 
+    if (role === "PENGAWAS" && selectedPengawasTypes.length === 0) {
+      setError("Pilih minimal satu sesi ujian yang boleh diakses oleh Pengawas.");
+      setLoading(false);
+      return;
+    }
+
+    const isPasswordRole = role === "SUPER_ADMIN" || role === "PENGAWAS";
     const payload = {
       username,
       name,
       role,
-      token: role === "SUPER_ADMIN" ? undefined : token,
-      password: role === "SUPER_ADMIN" ? customPassword : "",
-      className: role === "SUPER_ADMIN" ? undefined : className,
-      teacherSubject: role === "GURU" ? teacherSubject : undefined
+      token: isPasswordRole ? undefined : token,
+      password: isPasswordRole ? customPassword : "",
+      className: isPasswordRole ? undefined : className,
+      teacherSubject: role === "GURU" ? teacherSubject : undefined,
+      allowedExamTypes: role === "PENGAWAS"
+        ? (selectedPengawasTypes.includes("ALL") ? "ALL" : selectedPengawasTypes.join(", "))
+        : undefined
     };
 
     try {
@@ -146,6 +208,7 @@ export function UserManagement({ initialUsers = [], allowedRoles = ["MURID", "GU
           token: res.user!.token,
           className: res.user!.className,
           teacherSubject: res.user!.teacherSubject,
+          allowedExamTypes: res.user!.allowedExamTypes,
           createdAt: res.user!.createdAt
         }, ...prev]));
         setUsername("");
@@ -153,6 +216,7 @@ export function UserManagement({ initialUsers = [], allowedRoles = ["MURID", "GU
         setClassName("");
         setTeacherSubject("");
         setCustomPassword("");
+        setSelectedPengawasTypes([]);
         setToken(generateRandomToken()); // refresh token untuk form berikutnya
       } else if (res.success) {
         // Fallback if user wasn't returned for some reason
@@ -161,6 +225,7 @@ export function UserManagement({ initialUsers = [], allowedRoles = ["MURID", "GU
         setClassName("");
         setTeacherSubject("");
         setCustomPassword("");
+        setSelectedPengawasTypes([]);
         setToken(generateRandomToken());
       } else {
         alert(res.error || "Gagal menambahkan user");
@@ -416,10 +481,11 @@ export function UserManagement({ initialUsers = [], allowedRoles = ["MURID", "GU
                >
                  {allowedRoles.includes("MURID") && <option value="MURID">Murid</option>}
                  {allowedRoles.includes("GURU") && <option value="GURU">Guru</option>}
+                 {allowedRoles.includes("PENGAWAS") && <option value="PENGAWAS">Pengawas</option>}
                  {allowedRoles.includes("SUPER_ADMIN") && <option value="SUPER_ADMIN">Super Admin</option>}
                </select>
             </div>
-            {role === "SUPER_ADMIN" ? (
+            {(role === "SUPER_ADMIN" || role === "PENGAWAS") ? (
               <div>
                  <label className="text-sm font-medium text-slate-700 block mb-1">Password Bebas</label>
                  <Input 
@@ -478,7 +544,44 @@ export function UserManagement({ initialUsers = [], allowedRoles = ["MURID", "GU
                  />
               </div>
             )}
-            <div className={role !== "SUPER_ADMIN" ? "md:col-span-3" : "md:col-span-2"}>
+            {role === "PENGAWAS" && (
+              <div className="md:col-span-5 bg-white p-4 rounded-xl border border-purple-200/80 space-y-2.5">
+                <label className="text-sm font-semibold text-purple-900 block">
+                  Sesi Ujian yang Dapat Diakses Pengawas:
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleExamTypeSelection("ALL", selectedPengawasTypes, setSelectedPengawasTypes)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                      selectedPengawasTypes.includes("ALL")
+                        ? "bg-purple-600 text-white border-purple-600 shadow-sm"
+                        : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    Semua Sesi Ujian
+                  </button>
+                  {availableExamTypes.map((typeName) => (
+                    <button
+                      key={typeName}
+                      type="button"
+                      onClick={() => toggleExamTypeSelection(typeName, selectedPengawasTypes, setSelectedPengawasTypes)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                        selectedPengawasTypes.includes(typeName)
+                          ? "bg-purple-600 text-white border-purple-600 shadow-sm"
+                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      {typeName}
+                    </button>
+                  ))}
+                </div>
+                {availableExamTypes.length === 0 && (
+                  <p className="text-xs text-slate-500">Belum ada tipe ujian terdaftar. Pilih "Semua Sesi Ujian" atau buat sesi ujian terlebih dahulu.</p>
+                )}
+              </div>
+            )}
+            <div className={role !== "SUPER_ADMIN" && role !== "PENGAWAS" ? "md:col-span-3" : "md:col-span-2"}>
                <Button type="submit" className="w-full h-11 shadow-sm font-medium" disabled={loading}>
                  {loading ? "Menyimpan..." : "Simpan Pengguna"}
                </Button>
@@ -549,6 +652,7 @@ export function UserManagement({ initialUsers = [], allowedRoles = ["MURID", "GU
                   <td className="py-3 px-4">
                     <span className={`px-2 py-1 rounded-full text-xs font-medium ${
                       user.role === 'SUPER_ADMIN' ? 'bg-red-100 text-red-700' :
+                      user.role === 'PENGAWAS' ? 'bg-purple-100 text-purple-700' :
                       user.role === 'GURU' ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700'
                     }`}>
                       {user.role}
@@ -556,7 +660,25 @@ export function UserManagement({ initialUsers = [], allowedRoles = ["MURID", "GU
                   </td>
                   <td className="py-3 px-4 font-mono font-medium text-slate-700">{user.token || "-"}</td>
                   <td className="py-3 px-4 text-slate-600">{user.className || "-"}</td>
-                  <td className="py-3 px-4 text-slate-600">{user.role === "GURU" ? (user.teacherSubject || "-") : "-"}</td>
+                  <td className="py-3 px-4 text-slate-600">
+                    {user.role === "GURU" ? (
+                      user.teacherSubject || "-"
+                    ) : user.role === "PENGAWAS" ? (
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-medium text-purple-800 bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
+                          {user.allowedExamTypes === "ALL" ? "Semua Sesi" : (user.allowedExamTypes || "Belum diatur")}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => openEditPengawas(user)}
+                          className="text-xs text-indigo-600 hover:text-indigo-800 font-semibold flex items-center gap-1 underline"
+                          title="Tambah atau ubah sesi ujian untuk Pengawas ini"
+                        >
+                          <Settings2 className="w-3.5 h-3.5" /> Atur Sesi
+                        </button>
+                      </div>
+                    ) : "-"}
+                  </td>
                   <td className="py-3 px-4 text-slate-500" suppressHydrationWarning>{new Date(user.createdAt).toLocaleDateString("id-ID")}</td>
                   <td className="py-3 px-5 text-right">
                     <button 
@@ -582,6 +704,54 @@ export function UserManagement({ initialUsers = [], allowedRoles = ["MURID", "GU
         </div>
         )}
       </CardContent>
+
+      {editingPengawas && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-lg w-full p-6 space-y-4">
+            <h3 className="text-lg font-bold text-slate-900">
+              Atur Sesi Ujian Pengawas: {editingPengawas.name || editingPengawas.username}
+            </h3>
+            <p className="text-xs text-slate-500">
+              Pilih sesi ujian yang boleh diakses dan diawasi oleh akun pengawas ini.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => toggleExamTypeSelection("ALL", editingPengawasTypes, setEditingPengawasTypes)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                  editingPengawasTypes.includes("ALL")
+                    ? "bg-purple-600 text-white border-purple-600 shadow-sm"
+                    : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                }`}
+              >
+                Semua Sesi Ujian
+              </button>
+              {availableExamTypes.map((typeName) => (
+                <button
+                  key={typeName}
+                  type="button"
+                  onClick={() => toggleExamTypeSelection(typeName, editingPengawasTypes, setEditingPengawasTypes)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                    editingPengawasTypes.includes(typeName)
+                      ? "bg-purple-600 text-white border-purple-600 shadow-sm"
+                      : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                  }`}
+                >
+                  {typeName}
+                </button>
+              ))}
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setEditingPengawas(null)}>
+                Batal
+              </Button>
+              <Button type="button" onClick={handleSavePengawasSessions} disabled={savingPengawas}>
+                {savingPengawas ? "Menyimpan..." : "Simpan Sesi"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </Card>
   );
 }

@@ -13,9 +13,10 @@ model User {
   name      String?
   password  String
   role      String   // SUPER_ADMIN, GURU, MURID
-  className String?  // Untuk role MURID dan GURU
-  teacherSubject String? // Untuk role GURU
-  token     String?  // Untuk menyimpan 5 digit unik password/token
+  className        String?  // Untuk role MURID dan GURU
+  teacherSubject   String?  // Untuk role GURU
+  allowedExamTypes String?  // Untuk role PENGAWAS (daftar tipe ujian yang diizinkan, dipisah koma)
+  token            String?  // Untuk menyimpan 5 digit unik password/token
   sessionVersion Int @default(1) // Versi sesi untuk mencegah replay attack
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

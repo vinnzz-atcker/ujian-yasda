@@ -56,6 +56,7 @@ export async function getUsers() {
         token: true,
         className: true,
         teacherSubject: true,
+        allowedExamTypes: true,
         createdAt: true
       },
       orderBy: { createdAt: "desc" },
@@ -76,7 +77,7 @@ export async function getUsers() {
   }
 }
 
-export async function createUser(data: { username: string; name?: string; role: string; token?: string; password?: string; className?: string; teacherSubject?: string }) {
+export async function createUser(data: { username: string; name?: string; role: string; token?: string; password?: string; className?: string; teacherSubject?: string; allowedExamTypes?: string }) {
   try {
     const { userRole, userId } = await checkAuth(["SUPER_ADMIN", "GURU"]);
     
@@ -96,7 +97,7 @@ export async function createUser(data: { username: string; name?: string; role: 
 
     const assignedRole = userRole === "GURU" ? "MURID" : data.role;
 
-    if (!assignedRole || !["MURID", "GURU", "SUPER_ADMIN"].includes(assignedRole)) {
+    if (!assignedRole || !["MURID", "GURU", "SUPER_ADMIN", "PENGAWAS"].includes(assignedRole)) {
       return { success: false, error: "400 Bad Request: Role tidak valid." };
     }
     
@@ -132,21 +133,25 @@ export async function createUser(data: { username: string; name?: string; role: 
       if (!data.token || data.token.trim() === "") {
         return { success: false, error: "400 Bad Request: Atribut 'token' wajib diisi untuk pembuatan akun GURU." };
       }
-    } else if (assignedRole === "SUPER_ADMIN") {
+    } else if (assignedRole === "SUPER_ADMIN" || assignedRole === "PENGAWAS") {
       if (!data.password || data.password.trim() === "") {
-        return { success: false, error: "400 Bad Request: Atribut 'password' wajib diisi untuk pembuatan akun SUPER_ADMIN." };
+        return { success: false, error: `400 Bad Request: Atribut 'password' wajib diisi untuk pembuatan akun ${assignedRole}.` };
       }
       if (data.token && data.token.trim() !== "") {
-        return { success: false, error: "400 Bad Request: Role SUPER_ADMIN tidak boleh memiliki atribut 'token'." };
+        return { success: false, error: `400 Bad Request: Role ${assignedRole} tidak boleh memiliki atribut 'token'.` };
       }
       if (data.className && data.className.trim() !== "") {
-        return { success: false, error: "400 Bad Request: Role SUPER_ADMIN tidak boleh memiliki atribut 'className'." };
+        return { success: false, error: `400 Bad Request: Role ${assignedRole} tidak boleh memiliki atribut 'className'.` };
+      }
+      if (assignedRole === "PENGAWAS" && (!data.allowedExamTypes || data.allowedExamTypes.trim() === "")) {
+        return { success: false, error: "Pilih minimal satu sesi ujian yang boleh diakses oleh Pengawas." };
       }
     }
 
-    const finalPassword = assignedRole === "SUPER_ADMIN" ? data.password! : data.token!;
+    const isPasswordRole = assignedRole === "SUPER_ADMIN" || assignedRole === "PENGAWAS";
+    const finalPassword = isPasswordRole ? data.password! : data.token!;
     const hashedPassword = await bcrypt.hash(finalPassword, 10);
-    const resolvedClassName = assignedRole === "SUPER_ADMIN" ? null : finalClassName;
+    const resolvedClassName = isPasswordRole ? null : finalClassName;
 
     // Check for exact duplicates (same username, role, and className)
     const existingExactUser = await prisma.user.findFirst({
@@ -173,7 +178,8 @@ export async function createUser(data: { username: string; name?: string; role: 
         role: assignedRole,
         className: resolvedClassName,
         teacherSubject: assignedRole === "GURU" ? data.teacherSubject : null,
-        token: assignedRole === "SUPER_ADMIN" ? null : data.token,
+        allowedExamTypes: assignedRole === "PENGAWAS" ? (data.allowedExamTypes?.trim() || null) : null,
+        token: isPasswordRole ? null : data.token,
       },
       select: {
         id: true,
@@ -183,6 +189,7 @@ export async function createUser(data: { username: string; name?: string; role: 
         token: true,
         className: true,
         teacherSubject: true,
+        allowedExamTypes: true,
         createdAt: true
       }
     });
@@ -192,6 +199,42 @@ export async function createUser(data: { username: string; name?: string; role: 
     return { success: true, user: newUser };
   } catch (error: unknown) {
     return { success: false, error: "Terjadi kesalahan sistem internal." };
+  }
+}
+
+export async function updatePengawasExamTypes(targetUserId: string, allowedExamTypes: string) {
+  try {
+    await checkAuth(["SUPER_ADMIN"]);
+    const target = await prisma.user.findUnique({ where: { id: targetUserId } });
+    if (!target || target.role !== "PENGAWAS") {
+      return { success: false, error: "Akun Pengawas tidak ditemukan." };
+    }
+    const cleaned = allowedExamTypes.trim();
+    if (!cleaned) {
+      return { success: false, error: "Pilih minimal satu sesi ujian untuk Pengawas." };
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: targetUserId },
+      data: { allowedExamTypes: cleaned },
+      select: {
+        id: true,
+        username: true,
+        name: true,
+        role: true,
+        token: true,
+        className: true,
+        teacherSubject: true,
+        allowedExamTypes: true,
+        createdAt: true
+      }
+    });
+
+    revalidatePath("/admin/dashboard");
+    return { success: true, user: updated };
+  } catch (error: unknown) {
+    console.error("Update pengawas exam types error:", error);
+    return { success: false, error: "Gagal memperbarui sesi ujian Pengawas." };
   }
 }
 
