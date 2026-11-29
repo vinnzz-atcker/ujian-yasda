@@ -547,6 +547,7 @@ const isValidImageUrl = (url: string | null | undefined) => {
 export async function createQuestion(data: {
   examId: string;
   type?: string;
+  passage?: string | null;
   text: string;
   optionA?: string;
   optionB?: string;
@@ -582,6 +583,7 @@ export async function createQuestion(data: {
       data: {
         examId: data.examId,
         type: data.type || "MULTIPLE_CHOICE",
+        passage: data.passage?.trim() || null,
         text: data.text,
         optionA: data.optionA || null,
         optionB: data.optionB || null,
@@ -668,6 +670,7 @@ export async function updateQuestionSettings(id: string, isShuffled: boolean, is
 
 export async function updateQuestion(id: string, data: {
   type?: string;
+  passage?: string | null;
   text: string;
   optionA?: string;
   optionB?: string;
@@ -695,6 +698,7 @@ export async function updateQuestion(id: string, data: {
       where: { id },
       data: {
         type: data.type || "MULTIPLE_CHOICE",
+        passage: data.passage !== undefined ? (data.passage?.trim() || null) : undefined,
         text: data.text,
         optionA: data.optionA || null,
         optionB: data.optionB || null,
@@ -747,6 +751,7 @@ export async function bulkCreateQuestions(examId: string, questions: any[]) {
       return {
         examId,
         type: q.type || "MULTIPLE_CHOICE",
+        passage: q.passage ? String(q.passage).trim() || null : null,
         text: q.text,
         imageUrl: q.imageUrl || null,
         optionA: q.optionA || null,

@@ -50,6 +50,7 @@ export default function ManageQuestionsPage({ params }: { params: Promise<{ id: 
   
   // Form states
   const [qType, setQType] = useState("MULTIPLE_CHOICE");
+  const [qPassage, setQPassage] = useState("");
   const [qText, setQText] = useState("");
   const [optA, setOptA] = useState("");
   const [optB, setOptB] = useState("");
@@ -128,6 +129,7 @@ export default function ManageQuestionsPage({ params }: { params: Promise<{ id: 
     if (editingId) {
       res = await updateQuestion(editingId, {
         type: qType,
+        passage: qPassage || null,
         text: qText,
         imageUrl: qImageUrl || null,
         optionA: optA,
@@ -148,6 +150,7 @@ export default function ManageQuestionsPage({ params }: { params: Promise<{ id: 
       res = await createQuestion({
         examId,
         type: qType,
+        passage: qPassage || null,
         text: qText,
         imageUrl: qImageUrl || null,
         optionA: optA,
@@ -167,7 +170,7 @@ export default function ManageQuestionsPage({ params }: { params: Promise<{ id: 
     }
 
     if (res.success) {
-      setQText(""); setOptA(""); setOptB(""); setOptC(""); setOptD(""); setEssayReference("");
+      setQPassage(""); setQText(""); setOptA(""); setOptB(""); setOptC(""); setOptD(""); setEssayReference("");
       setQImageUrl(""); setOptAImg(""); setOptBImg(""); setOptCImg(""); setOptDImg("");
       setWeightA(100); setWeightB(0); setWeightC(0); setWeightD(0);
       setEditingId(null);
@@ -183,6 +186,7 @@ export default function ManageQuestionsPage({ params }: { params: Promise<{ id: 
   const handleEditClick = (q: any) => {
     setEditingId(q.id);
     setQType(q.type || "MULTIPLE_CHOICE");
+    setQPassage(q.passage || "");
     setQText(q.text);
     setOptA(q.optionA || "");
     setOptB(q.optionB || "");
@@ -233,6 +237,7 @@ export default function ManageQuestionsPage({ params }: { params: Promise<{ id: 
 
           return {
             type: isEssay ? "ESSAY" : "MULTIPLE_CHOICE",
+            passage: (row["Teks Cerita / Wacana"] || row["Teks Cerita"] || row["Cerita"] || row["Wacana"] || row["Passage"] || "").toString(),
             text: (row["Pertanyaan"] || row["Soal"] || "").toString(),
             imageUrl: row["Gambar Soal (URL)"]?.toString() || null,
             optionA: (row["Opsi A"] || row["A"] || "").toString(),
@@ -276,8 +281,8 @@ export default function ManageQuestionsPage({ params }: { params: Promise<{ id: 
 
   const handleDownloadTemplate = () => {
     const ws = XLSX.utils.json_to_sheet([
-      { "Tipe Soal": "PG", "Pertanyaan": "Siapa penemu lampu bohlam?", "Gambar Soal (URL)": "", "Opsi A": "Thomas Edison", "Gambar Opsi A (URL)": "", "Opsi B": "Albert Einstein", "Gambar Opsi B (URL)": "", "Opsi C": "Isaac Newton", "Gambar Opsi C (URL)": "", "Opsi D": "Nikola Tesla", "Gambar Opsi D (URL)": "", "Bobot A": 100, "Bobot B": 0, "Bobot C": 0, "Bobot D": 0, "Kunci Referensi Esai": "" },
-      { "Tipe Soal": "ESAI", "Pertanyaan": "Jelaskan proses terjadinya fotosintesis!", "Gambar Soal (URL)": "", "Opsi A": "", "Gambar Opsi A (URL)": "", "Opsi B": "", "Gambar Opsi B (URL)": "", "Opsi C": "", "Gambar Opsi C (URL)": "", "Opsi D": "", "Gambar Opsi D (URL)": "", "Bobot A": 100, "Bobot B": 0, "Bobot C": 0, "Bobot D": 0, "Kunci Referensi Esai": "Tumbuhan menggunakan sinar matahari, air, dan karbon dioksida untuk menghasilkan oksigen dan energi." }
+      { "Tipe Soal": "PG", "Teks Cerita / Wacana": "", "Pertanyaan": "Siapa penemu lampu bohlam?", "Gambar Soal (URL)": "", "Opsi A": "Thomas Edison", "Gambar Opsi A (URL)": "", "Opsi B": "Albert Einstein", "Gambar Opsi B (URL)": "", "Opsi C": "Isaac Newton", "Gambar Opsi C (URL)": "", "Opsi D": "Nikola Tesla", "Gambar Opsi D (URL)": "", "Bobot A": 100, "Bobot B": 0, "Bobot C": 0, "Bobot D": 0, "Kunci Referensi Esai": "" },
+      { "Tipe Soal": "ESAI", "Teks Cerita / Wacana": "", "Pertanyaan": "Jelaskan proses terjadinya fotosintesis!", "Gambar Soal (URL)": "", "Opsi A": "", "Gambar Opsi A (URL)": "", "Opsi B": "", "Gambar Opsi B (URL)": "", "Opsi C": "", "Gambar Opsi C (URL)": "", "Opsi D": "", "Gambar Opsi D (URL)": "", "Bobot A": 100, "Bobot B": 0, "Bobot C": 0, "Bobot D": 0, "Kunci Referensi Esai": "Tumbuhan menggunakan sinar matahari, air, dan karbon dioksida untuk menghasilkan oksigen dan energi." }
     ]);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Template Soal");
@@ -318,6 +323,7 @@ export default function ManageQuestionsPage({ params }: { params: Promise<{ id: 
     
     const dataToExport = exam.questions.map((q: any) => ({
       "Tipe Soal": q.type === "ESSAY" ? "ESAI" : "PG",
+      "Teks Cerita / Wacana": q.passage || "",
       "Pertanyaan": q.text,
       "Gambar Soal (URL)": q.imageUrl || "",
       "Opsi A": q.optionA || "",
@@ -462,7 +468,7 @@ export default function ManageQuestionsPage({ params }: { params: Promise<{ id: 
             </h2>
             {editingId && (
               <Button variant="secondary" type="button" className="px-3 py-1.5 text-sm" onClick={() => {
-                setEditingId(null); setQText(""); setOptA(""); setOptB(""); setOptC(""); setOptD(""); setEssayReference("");
+                setEditingId(null); setQPassage(""); setQText(""); setOptA(""); setOptB(""); setOptC(""); setOptD(""); setEssayReference("");
                 setWeightA(100); setWeightB(0); setWeightC(0); setWeightD(0);
               }}>Batal Edit</Button>
             )}
@@ -474,6 +480,66 @@ export default function ManageQuestionsPage({ params }: { params: Promise<{ id: 
                 <option value="MULTIPLE_CHOICE">Pilihan Ganda</option>
                 <option value="ESSAY">Esai / Uraian</option>
               </select>
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                <label className="text-sm font-semibold text-slate-700">
+                  Teks Cerita / Wacana <span className="text-xs font-normal text-slate-400">(Opsional, untuk soal bacaan/cerita)</span>
+                </label>
+                {(() => {
+                  const passages = Array.from(
+                    new Set(
+                      (exam?.questions || [])
+                        .map((q: any) => (q.passage || "").trim())
+                        .filter((p: string) => p !== "")
+                    )
+                  ) as string[];
+                  if (passages.length === 0) return null;
+                  return (
+                    <div className="flex items-center gap-2">
+                      {passages.length === 1 ? (
+                        <button
+                          type="button"
+                          onClick={() => setQPassage(passages[0])}
+                          className="text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-2.5 py-1 rounded-lg transition-colors"
+                        >
+                          + Pakai Cerita Sebelumnya
+                        </button>
+                      ) : (
+                        <select
+                          className="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1"
+                          value=""
+                          onChange={(e) => {
+                            if (e.target.value) setQPassage(e.target.value);
+                          }}
+                        >
+                          <option value="">+ Salin dari cerita yang sudah ada...</option>
+                          {passages.map((p, i) => (
+                            <option key={i} value={p}>
+                              Cerita {i + 1}: {p.slice(0, 50).replace(/\s+/g, " ")}...
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      {qPassage && (
+                        <button
+                          type="button"
+                          onClick={() => setQPassage("")}
+                          className="text-xs text-slate-500 hover:text-red-600"
+                        >
+                          Kosongkan
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
+              <textarea
+                value={qPassage}
+                onChange={(e) => setQPassage(e.target.value)}
+                placeholder="Tempel teks cerita / bacaan di sini (mis. *The Legend of Malin Kundang* untuk no 1-5). Kosongkan jika soal tidak memakai cerita."
+                className="w-full min-h-[110px] px-3 py-2.5 border border-slate-300 rounded-lg text-sm bg-amber-50/30 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-400 leading-relaxed"
+              />
             </div>
             <div>
               <label className="text-sm font-semibold text-slate-700 block mb-1.5">Pertanyaan</label>
@@ -632,7 +698,15 @@ export default function ManageQuestionsPage({ params }: { params: Promise<{ id: 
             exam.questions.map((q: any, idx: number) => (
               <div key={q.id} className="p-6 border border-slate-200 rounded-2xl flex flex-col md:flex-row justify-between items-start gap-4 bg-white shadow-sm hover:shadow-md transition-shadow">
                 <div className="flex-1">
-                  <p className="font-medium text-slate-900 mb-4 text-lg leading-relaxed">
+                  {q.passage && (
+                    <div className="mb-3 p-4 rounded-xl bg-amber-50/70 border border-amber-200/80 text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">
+                      <span className="block text-[11px] font-bold uppercase tracking-wider text-amber-800 mb-1">
+                        Teks Cerita / Wacana
+                      </span>
+                      {formatMathText(q.passage)}
+                    </div>
+                  )}
+                  <p className="font-medium text-slate-900 mb-4 text-lg leading-relaxed whitespace-pre-wrap">
                     <span className="text-blue-600 font-bold mr-2">{idx + 1}.</span> 
                     <span className="text-xs bg-slate-100 text-slate-500 px-2 py-1 rounded font-bold mr-2">{q.type === "ESSAY" ? "ESAI" : "PG"}</span>
                     {formatMathText(q.text)}

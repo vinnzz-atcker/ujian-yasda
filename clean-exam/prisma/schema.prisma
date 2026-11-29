@@ -43,6 +43,7 @@ model Exam {
 model Question {
   id            String   @id @default(uuid())
   type          String   @default("MULTIPLE_CHOICE") // "MULTIPLE_CHOICE" or "ESSAY"
+  passage       String?  @db.Text // Teks cerita / wacana (opsional, untuk soal cerita)
   text          String
   imageUrl      String?  @db.Text
   optionA       String?

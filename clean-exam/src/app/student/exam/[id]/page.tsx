@@ -417,6 +417,17 @@ export default function ExamRoom({ params }: { params: Promise<{ id: string }> }
                  </span>
               </div>
               
+              {question.passage && (
+                <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 md:p-7 mb-5 shadow-sm">
+                  <div className="text-xs font-bold uppercase tracking-wider text-amber-800 mb-2">
+                    Bacaan / Teks Cerita
+                  </div>
+                  <div className="text-[16px] text-slate-800 leading-relaxed whitespace-pre-wrap">
+                    {formatMathText(question.passage)}
+                  </div>
+                </div>
+              )}
+
               <div className="bg-slate-50 border border-slate-200 rounded-2xl p-6 md:p-8 mb-8 shadow-sm">
                 <div className="text-[17px] text-slate-800 leading-snug whitespace-pre-wrap">
                   {formatMathText(question.text)}
