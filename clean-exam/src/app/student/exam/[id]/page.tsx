@@ -420,7 +420,15 @@ export default function ExamRoom({ params }: { params: Promise<{ id: string }> }
               {question.passage && (
                 <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 md:p-7 mb-5 shadow-sm">
                   <div className="text-xs font-bold uppercase tracking-wider text-amber-800 mb-2">
-                    Bacaan / Teks Cerita
+                    {(() => {
+                      const matchingNums = examData.questions
+                        .map((q: any, i: number) => ((q.passage || "").trim() === (question.passage || "").trim() ? i + 1 : -1))
+                        .filter((n: number) => n > 0);
+                      if (matchingNums.length > 1) {
+                        return `Bacaan / Teks Cerita (Untuk Soal No. ${matchingNums[0]} - ${matchingNums[matchingNums.length - 1]})`;
+                      }
+                      return "Bacaan / Teks Cerita";
+                    })()}
                   </div>
                   <div className="text-[16px] text-slate-800 leading-relaxed whitespace-pre-wrap">
                     {formatMathText(question.passage)}

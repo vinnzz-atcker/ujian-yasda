@@ -49,6 +49,7 @@ export default function ManageQuestionsPage({ params }: { params: Promise<{ id: 
   const [loading, setLoading] = useState(true);
   
   // Form states
+  const [formMode, setFormMode] = useState<"SINGLE" | "STORY_GROUP">("SINGLE");
   const [qType, setQType] = useState("MULTIPLE_CHOICE");
   const [qPassage, setQPassage] = useState("");
   const [qText, setQText] = useState("");
@@ -69,6 +70,75 @@ export default function ManageQuestionsPage({ params }: { params: Promise<{ id: 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+
+  const createEmptyStoryItem = () => ({
+    type: "MULTIPLE_CHOICE",
+    text: "",
+    optionA: "",
+    optionB: "",
+    optionC: "",
+    optionD: "",
+    weightA: 100,
+    weightB: 0,
+    weightC: 0,
+    weightD: 0,
+    essayReference: "",
+  });
+  const [storyItems, setStoryItems] = useState<any[]>([createEmptyStoryItem(), createEmptyStoryItem()]);
+
+  const updateStoryItem = (index: number, field: string, value: any) => {
+    setStoryItems((prev) => prev.map((item, i) => (i === index ? { ...item, [field]: value } : item)));
+  };
+
+  const handleSaveStoryGroup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!qPassage.trim()) {
+      alert("Teks Cerita / Wacana wajib diisi untuk Paket Soal Cerita!");
+      return;
+    }
+    const validItems = storyItems.filter((item) => item.text.trim() !== "");
+    if (validItems.length === 0) {
+      alert("Isi minimal 1 pertanyaan di dalam cerita ini!");
+      return;
+    }
+    for (let i = 0; i < validItems.length; i++) {
+      const item = validItems[i];
+      if (item.type === "MULTIPLE_CHOICE" && (!item.optionA || !item.optionB || !item.optionC || !item.optionD)) {
+        alert(`Pertanyaan ke-${i + 1}: Semua opsi A, B, C, D harus diisi!`);
+        return;
+      }
+      if (item.type === "ESSAY" && !item.essayReference?.trim()) {
+        alert(`Pertanyaan ke-${i + 1}: Kunci Referensi Esai harus diisi!`);
+        return;
+      }
+    }
+
+    setIsSubmitting(true);
+    const payload = validItems.map((item) => ({
+      type: item.type,
+      passage: qPassage.trim(),
+      text: item.text.trim(),
+      optionA: item.type === "MULTIPLE_CHOICE" ? item.optionA : "",
+      optionB: item.type === "MULTIPLE_CHOICE" ? item.optionB : "",
+      optionC: item.type === "MULTIPLE_CHOICE" ? item.optionC : "",
+      optionD: item.type === "MULTIPLE_CHOICE" ? item.optionD : "",
+      weightA: item.weightA || 0,
+      weightB: item.weightB || 0,
+      weightC: item.weightC || 0,
+      weightD: item.weightD || 0,
+      essayReference: item.type === "ESSAY" ? item.essayReference : "",
+    }));
+
+    const res = await bulkCreateQuestions(examId, payload);
+    setIsSubmitting(false);
+    if (res.success) {
+      setQPassage("");
+      setStoryItems([createEmptyStoryItem(), createEmptyStoryItem()]);
+      await fetchExam(examId);
+    } else {
+      alert(res.error || "Gagal menyimpan paket soal cerita");
+    }
+  };
 
   useEffect(() => {
     fetchExam(examId);
@@ -184,6 +254,7 @@ export default function ManageQuestionsPage({ params }: { params: Promise<{ id: 
   };
 
   const handleEditClick = (q: any) => {
+    setFormMode("SINGLE");
     setEditingId(q.id);
     setQType(q.type || "MULTIPLE_CHOICE");
     setQPassage(q.passage || "");
@@ -461,18 +532,176 @@ export default function ManageQuestionsPage({ params }: { params: Promise<{ id: 
           </p>
         </div>
 
-        <form onSubmit={handleAddQuestion} className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-          <div className="flex justify-between items-center mb-4">
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+          <div className="flex flex-wrap justify-between items-center gap-3 mb-5">
             <h2 className="font-bold text-lg text-slate-800 flex items-center gap-2">
               <Save className="w-5 h-5 text-blue-600" /> {editingId ? "Edit Soal" : "Tambah Soal Baru"}
             </h2>
-            {editingId && (
+            {!editingId ? (
+              <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setFormMode("SINGLE")}
+                  className={`px-3 py-1.5 rounded-lg transition-all ${
+                    formMode === "SINGLE" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Soal Satuan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFormMode("STORY_GROUP")}
+                  className={`px-3 py-1.5 rounded-lg transition-all ${
+                    formMode === "STORY_GROUP" ? "bg-amber-500 text-white shadow-sm" : "text-amber-800 hover:bg-amber-100/70"
+                  }`}
+                >
+                  Paket Soal Cerita (1 Cerita, Multi Soal)
+                </button>
+              </div>
+            ) : (
               <Button variant="secondary" type="button" className="px-3 py-1.5 text-sm" onClick={() => {
                 setEditingId(null); setQPassage(""); setQText(""); setOptA(""); setOptB(""); setOptC(""); setOptD(""); setEssayReference("");
                 setWeightA(100); setWeightB(0); setWeightC(0); setWeightD(0);
               }}>Batal Edit</Button>
             )}
           </div>
+
+          {formMode === "STORY_GROUP" && !editingId ? (
+            <form onSubmit={handleSaveStoryGroup} className="space-y-5">
+              <div>
+                <label className="text-sm font-semibold text-slate-700 block mb-1.5">
+                  Teks Cerita / Wacana (Untuk Semua Soal di Bawah)
+                </label>
+                <textarea
+                  value={qPassage}
+                  onChange={(e) => setQPassage(e.target.value)}
+                  required
+                  placeholder="Tempel teks cerita / bacaan di sini (mis. The Legend of Malin Kundang untuk soal no 1-5)..."
+                  className="w-full min-h-[140px] px-3 py-2.5 border border-amber-300 rounded-xl text-sm bg-amber-50/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-400 leading-relaxed"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                <h3 className="font-bold text-slate-800 text-sm">
+                  Daftar Pertanyaan untuk Cerita Ini ({storyItems.length} Soal)
+                </h3>
+                <div className="flex items-center gap-2">
+                  {storyItems.length < 5 && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => {
+                        const needed = 5 - storyItems.length;
+                        setStoryItems((prev) => [...prev, ...Array.from({ length: needed }, () => createEmptyStoryItem())]);
+                      }}
+                      className="text-xs px-3 py-1.5 bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100"
+                    >
+                      Set 5 Soal
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setStoryItems((prev) => [...prev, createEmptyStoryItem()])}
+                    className="text-xs px-3 py-1.5"
+                  >
+                    + Tambah Pertanyaan
+                  </Button>
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                {storyItems.map((item, idx) => (
+                  <div key={idx} className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-sm text-blue-700">Pertanyaan #{idx + 1}</span>
+                      <div className="flex items-center gap-2">
+                        <select
+                          className="h-8 px-2.5 border border-slate-300 rounded-lg text-xs bg-white"
+                          value={item.type}
+                          onChange={(e) => updateStoryItem(idx, "type", e.target.value)}
+                        >
+                          <option value="MULTIPLE_CHOICE">Pilihan Ganda</option>
+                          <option value="ESSAY">Esai</option>
+                        </select>
+                        {storyItems.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setStoryItems((prev) => prev.filter((_, i) => i !== idx))}
+                            className="text-xs text-red-500 hover:text-red-700 font-semibold px-2 py-1"
+                          >
+                            Hapus
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <Input
+                      value={item.text}
+                      onChange={(e) => updateStoryItem(idx, "text", e.target.value)}
+                      required
+                      placeholder={`Ketik pertanyaan ke-${idx + 1}...`}
+                      className="bg-white"
+                    />
+
+                    {item.type === "MULTIPLE_CHOICE" ? (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {(["A", "B", "C", "D"] as const).map((opt) => (
+                          <div key={opt} className="flex gap-2 items-center">
+                            <Input
+                              value={item[`option${opt}`]}
+                              onChange={(e) => updateStoryItem(idx, `option${opt}`, e.target.value)}
+                              required
+                              placeholder={`Opsi ${opt}`}
+                              className="bg-white"
+                            />
+                            <Input
+                              type="number"
+                              min="0"
+                              max="100"
+                              value={item[`weight${opt}`]}
+                              onChange={(e) => updateStoryItem(idx, `weight${opt}`, parseInt(e.target.value) || 0)}
+                              required
+                              className="w-20 text-center font-bold bg-white"
+                              title={`Bobot ${opt}`}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <textarea
+                          value={item.essayReference}
+                          onChange={(e) => updateStoryItem(idx, "essayReference", e.target.value)}
+                          required
+                          placeholder="Kunci Referensi Esai (untuk AI)..."
+                          className="w-full min-h-[70px] px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+                        />
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs text-slate-600 font-medium">Bobot Esai:</span>
+                          <Input
+                            type="number"
+                            min="0"
+                            max="100"
+                            value={item.weightA}
+                            onChange={(e) => updateStoryItem(idx, "weightA", parseInt(e.target.value) || 0)}
+                            className="w-20 text-center font-bold bg-white"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex justify-end pt-2">
+                <Button type="submit" disabled={isSubmitting} variant="primary" className="shadow-md shadow-blue-600/20 px-8">
+                  {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : `Simpan Paket Cerita (${storyItems.length} Soal)`}
+                </Button>
+              </div>
+            </form>
+          ) : (
+          <form onSubmit={handleAddQuestion}>
           <div className="space-y-5">
             <div>
               <label className="text-sm font-semibold text-slate-700 block mb-1.5">Tipe Soal</label>
@@ -678,7 +907,9 @@ export default function ManageQuestionsPage({ params }: { params: Promise<{ id: 
               </Button>
             </div>
           </div>
-        </form>
+          </form>
+          )}
+        </div>
 
         <div className="space-y-4">
           <div className="flex justify-between items-center mt-8 mb-4">
@@ -695,79 +926,126 @@ export default function ManageQuestionsPage({ params }: { params: Promise<{ id: 
             )}
           </div>
           {exam.questions && exam.questions.length > 0 ? (
-            exam.questions.map((q: any, idx: number) => (
-              <div key={q.id} className="p-6 border border-slate-200 rounded-2xl flex flex-col md:flex-row justify-between items-start gap-4 bg-white shadow-sm hover:shadow-md transition-shadow">
-                <div className="flex-1">
-                  {q.passage && (
-                    <div className="mb-3 p-4 rounded-xl bg-amber-50/70 border border-amber-200/80 text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">
-                      <span className="block text-[11px] font-bold uppercase tracking-wider text-amber-800 mb-1">
-                        Teks Cerita / Wacana
-                      </span>
-                      {formatMathText(q.passage)}
-                    </div>
-                  )}
-                  <p className="font-medium text-slate-900 mb-4 text-lg leading-relaxed whitespace-pre-wrap">
-                    <span className="text-blue-600 font-bold mr-2">{idx + 1}.</span> 
-                    <span className="text-xs bg-slate-100 text-slate-500 px-2 py-1 rounded font-bold mr-2">{q.type === "ESSAY" ? "ESAI" : "PG"}</span>
-                    {formatMathText(q.text)}
-                  </p>
-                  {q.imageUrl && (
-                    <div className="mb-4">
-                      <img src={q.imageUrl} alt={`Soal ${idx + 1}`} className="max-h-64 rounded-lg border border-slate-200 shadow-sm object-contain" />
-                    </div>
-                  )}
+            (() => {
+              // Kelompokkan soal yang memiliki teks cerita/passage yang sama agar cerita tampil 1 kali untuk seluruh soalnya
+              const blocks: Array<{ passage: string; items: Array<{ q: any; idx: number }> }> = [];
+              const passageMap = new Map<string, number>();
 
-                  {/* Question Level Controls */}
-                  <div className="flex gap-4 mb-4 mt-2">
-                     <label className="flex items-center gap-2 cursor-pointer text-xs">
+              exam.questions.forEach((q: any, idx: number) => {
+                const pKey = (q.passage || "").trim();
+                if (pKey) {
+                  if (passageMap.has(pKey)) {
+                    blocks[passageMap.get(pKey)!].items.push({ q, idx });
+                  } else {
+                    passageMap.set(pKey, blocks.length);
+                    blocks.push({ passage: pKey, items: [{ q, idx }] });
+                  }
+                } else {
+                  blocks.push({ passage: "", items: [{ q, idx }] });
+                }
+              });
+
+              const renderQuestionItem = (q: any, idx: number, isNested: boolean) => (
+                <div
+                  key={q.id}
+                  className={
+                    isNested
+                      ? "p-5 border border-slate-200/80 rounded-xl flex flex-col md:flex-row justify-between items-start gap-4 bg-slate-50/50"
+                      : "p-6 border border-slate-200 rounded-2xl flex flex-col md:flex-row justify-between items-start gap-4 bg-white shadow-sm hover:shadow-md transition-shadow"
+                  }
+                >
+                  <div className="flex-1">
+                    <p className="font-medium text-slate-900 mb-4 text-lg leading-relaxed whitespace-pre-wrap">
+                      <span className="text-blue-600 font-bold mr-2">{idx + 1}.</span>
+                      <span className="text-xs bg-slate-100 text-slate-500 px-2 py-1 rounded font-bold mr-2">{q.type === "ESSAY" ? "ESAI" : "PG"}</span>
+                      {formatMathText(q.text)}
+                    </p>
+                    {q.imageUrl && (
+                      <div className="mb-4">
+                        <img src={q.imageUrl} alt={`Soal ${idx + 1}`} className="max-h-64 rounded-lg border border-slate-200 shadow-sm object-contain" />
+                      </div>
+                    )}
+
+                    {/* Question Level Controls */}
+                    <div className="flex gap-4 mb-4 mt-2">
+                      <label className="flex items-center gap-2 cursor-pointer text-xs">
                         <input type="checkbox" checked={q.isShuffled !== false} onChange={() => handleToggleQuestionSettings(q.id, q.isShuffled !== false, q.isOptionsShuffled !== false, 'isShuffled')} className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500" />
                         <span className="font-medium text-slate-700">Acak Nomor Ini</span>
-                     </label>
-                     {q.type !== "ESSAY" && (
-                       <label className="flex items-center gap-2 cursor-pointer text-xs">
+                      </label>
+                      {q.type !== "ESSAY" && (
+                        <label className="flex items-center gap-2 cursor-pointer text-xs">
                           <input type="checkbox" checked={q.isOptionsShuffled !== false} onChange={() => handleToggleQuestionSettings(q.id, q.isShuffled !== false, q.isOptionsShuffled !== false, 'isOptionsShuffled')} className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500" />
                           <span className="font-medium text-slate-700">Acak Opsi (A,B,C,D) Ini</span>
-                       </label>
-                     )}
-                  </div>
-                  
-                  {q.type !== "ESSAY" && (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3 text-sm text-slate-600">
-                      <div className="px-3 py-2 flex flex-col gap-2">
-                        <div className="flex justify-between"><span>A. {formatMathText(q.optionA)}</span> <span className="font-bold text-blue-600">Bobot: {q.weightA}%</span></div>
-                        {q.optionAImg && <img src={q.optionAImg} alt="Opsi A" className="max-h-32 rounded border border-slate-200 object-contain" />}
-                      </div>
-                      <div className="px-3 py-2 flex flex-col gap-2">
-                        <div className="flex justify-between"><span>B. {formatMathText(q.optionB)}</span> <span className="font-bold text-blue-600">Bobot: {q.weightB}%</span></div>
-                        {q.optionBImg && <img src={q.optionBImg} alt="Opsi B" className="max-h-32 rounded border border-slate-200 object-contain" />}
-                      </div>
-                      <div className="px-3 py-2 flex flex-col gap-2">
-                        <div className="flex justify-between"><span>C. {formatMathText(q.optionC)}</span> <span className="font-bold text-blue-600">Bobot: {q.weightC}%</span></div>
-                        {q.optionCImg && <img src={q.optionCImg} alt="Opsi C" className="max-h-32 rounded border border-slate-200 object-contain" />}
-                      </div>
-                      <div className="px-3 py-2 flex flex-col gap-2">
-                        <div className="flex justify-between"><span>D. {formatMathText(q.optionD)}</span> <span className="font-bold text-blue-600">Bobot: {q.weightD}%</span></div>
-                        {q.optionDImg && <img src={q.optionDImg} alt="Opsi D" className="max-h-32 rounded border border-slate-200 object-contain" />}
-                      </div>
+                        </label>
+                      )}
                     </div>
-                  )}
-                  {q.type === "ESSAY" && q.essayReference && (
-                     <div className="mt-3 p-3 bg-slate-50 border border-slate-200 rounded-lg text-sm">
+
+                    {q.type !== "ESSAY" && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3 text-sm text-slate-600">
+                        <div className="px-3 py-2 flex flex-col gap-2">
+                          <div className="flex justify-between"><span>A. {formatMathText(q.optionA)}</span> <span className="font-bold text-blue-600">Bobot: {q.weightA}%</span></div>
+                          {q.optionAImg && <img src={q.optionAImg} alt="Opsi A" className="max-h-32 rounded border border-slate-200 object-contain" />}
+                        </div>
+                        <div className="px-3 py-2 flex flex-col gap-2">
+                          <div className="flex justify-between"><span>B. {formatMathText(q.optionB)}</span> <span className="font-bold text-blue-600">Bobot: {q.weightB}%</span></div>
+                          {q.optionBImg && <img src={q.optionBImg} alt="Opsi B" className="max-h-32 rounded border border-slate-200 object-contain" />}
+                        </div>
+                        <div className="px-3 py-2 flex flex-col gap-2">
+                          <div className="flex justify-between"><span>C. {formatMathText(q.optionC)}</span> <span className="font-bold text-blue-600">Bobot: {q.weightC}%</span></div>
+                          {q.optionCImg && <img src={q.optionCImg} alt="Opsi C" className="max-h-32 rounded border border-slate-200 object-contain" />}
+                        </div>
+                        <div className="px-3 py-2 flex flex-col gap-2">
+                          <div className="flex justify-between"><span>D. {formatMathText(q.optionD)}</span> <span className="font-bold text-blue-600">Bobot: {q.weightD}%</span></div>
+                          {q.optionDImg && <img src={q.optionDImg} alt="Opsi D" className="max-h-32 rounded border border-slate-200 object-contain" />}
+                        </div>
+                      </div>
+                    )}
+                    {q.type === "ESSAY" && q.essayReference && (
+                      <div className="mt-3 p-3 bg-slate-50 border border-slate-200 rounded-lg text-sm">
                         <p className="font-bold text-slate-700 mb-1">Kunci Referensi (AI Rubric):</p>
                         <p className="text-slate-600">{formatMathText(q.essayReference)}</p>
-                     </div>
-                  )}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex gap-2 self-end md:self-start shrink-0">
+                    <button onClick={() => handleEditClick(q)} disabled={isSubmitting} className="text-blue-600 hover:bg-blue-50 p-2.5 rounded-xl transition-colors border border-transparent hover:border-blue-100">
+                      <Edit className="w-5 h-5" />
+                    </button>
+                    <button onClick={() => handleDeleteQuestion(q.id)} disabled={isSubmitting} className="text-red-500 hover:bg-red-50 p-2.5 rounded-xl transition-colors border border-transparent hover:border-red-100">
+                      {isSubmitting ? <Loader2 className="w-5 h-5 animate-spin" /> : <Trash2 className="w-5 h-5" />}
+                    </button>
+                  </div>
                 </div>
-                <div className="flex gap-2 self-end md:self-start shrink-0">
-                  <button onClick={() => handleEditClick(q)} disabled={isSubmitting} className="text-blue-600 hover:bg-blue-50 p-2.5 rounded-xl transition-colors border border-transparent hover:border-blue-100">
-                    <Edit className="w-5 h-5" />
-                  </button>
-                  <button onClick={() => handleDeleteQuestion(q.id)} disabled={isSubmitting} className="text-red-500 hover:bg-red-50 p-2.5 rounded-xl transition-colors border border-transparent hover:border-red-100">
-                    {isSubmitting ? <Loader2 className="w-5 h-5 animate-spin" /> : <Trash2 className="w-5 h-5" />}
-                  </button>
-                </div>
-              </div>
-            ))
+              );
+
+              return blocks.map((block, bIdx) => {
+                if (!block.passage) {
+                  return renderQuestionItem(block.items[0].q, block.items[0].idx, false);
+                }
+                const numbers = block.items.map((it) => it.idx + 1);
+                const rangeLabel = numbers.length > 1
+                  ? `Soal No. ${numbers[0]} - ${numbers[numbers.length - 1]} (${numbers.length} Soal)`
+                  : `Soal No. ${numbers[0]}`;
+                return (
+                  <div key={`story-${bIdx}`} className="p-6 border-2 border-amber-200/90 rounded-2xl bg-white shadow-sm space-y-4">
+                    <div className="p-4 rounded-xl bg-amber-50/80 border border-amber-200 text-sm text-slate-800 leading-relaxed whitespace-pre-wrap">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800">
+                          Teks Cerita / Wacana
+                        </span>
+                        <span className="text-xs font-bold bg-amber-200/70 text-amber-900 px-2.5 py-0.5 rounded-full">
+                          {rangeLabel}
+                        </span>
+                      </div>
+                      {formatMathText(block.passage)}
+                    </div>
+                    <div className="space-y-3">
+                      {block.items.map(({ q, idx }) => renderQuestionItem(q, idx, true))}
+                    </div>
+                  </div>
+                );
+              });
+            })()
           ) : (
             <div className="text-center py-12 bg-white rounded-2xl border border-dashed border-slate-300">
               <p className="text-slate-500 font-medium">Belum ada soal untuk ujian ini.</p>

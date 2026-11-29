@@ -192,29 +192,47 @@ export async function getExamData(examId: string) {
       return ((t ^ t >>> 14) >>> 0) / 4294967296;
     };
 
-    // Pengacakan Nomor Soal jika diaktifkan (dengan fitur Pin/Freeze untuk soal cerita)
+    // Pengacakan Nomor Soal jika diaktifkan (dengan fitur Pin/Freeze & pengelompokan soal cerita)
     if (exam.randomizeQuestions) {
       const smartShuffle = (arr: any[]) => {
+        // Kelompokkan soal yang memiliki passage sama agar soal cerita (mis. no 1-5) tidak terpisah
+        const blocks: any[][] = [];
+        const passageBlockIndex = new Map<string, number>();
+
+        for (const item of arr) {
+          const passageKey = (item.passage || "").trim();
+          if (passageKey) {
+            if (passageBlockIndex.has(passageKey)) {
+              blocks[passageBlockIndex.get(passageKey)!].push(item);
+            } else {
+              passageBlockIndex.set(passageKey, blocks.length);
+              blocks.push([item]);
+            }
+          } else {
+            blocks.push([item]);
+          }
+        }
+
         const shufflableIndices: number[] = [];
-        const shufflableItems: any[] = [];
-        
-        arr.forEach((item, index) => {
-          if (item.isShuffled !== false) {
+        const shufflableBlocks: any[][] = [];
+
+        blocks.forEach((block, index) => {
+          if (block.every((item) => item.isShuffled !== false)) {
             shufflableIndices.push(index);
-            shufflableItems.push(item);
+            shufflableBlocks.push(block);
           }
         });
 
-        for (let i = shufflableItems.length - 1; i > 0; i--) {
+        for (let i = shufflableBlocks.length - 1; i > 0; i--) {
           const j = Math.floor(seededRandom() * (i + 1));
-          [shufflableItems[i], shufflableItems[j]] = [shufflableItems[j], shufflableItems[i]];
+          [shufflableBlocks[i], shufflableBlocks[j]] = [shufflableBlocks[j], shufflableBlocks[i]];
         }
 
-        const result = [...arr];
+        const resultBlocks = [...blocks];
         shufflableIndices.forEach((originalIndex, i) => {
-          result[originalIndex] = shufflableItems[i];
+          resultBlocks[originalIndex] = shufflableBlocks[i];
         });
-        return result;
+        return resultBlocks.flat();
       };
 
       pgQuestions = smartShuffle(pgQuestions);
