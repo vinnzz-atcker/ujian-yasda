@@ -23,6 +23,7 @@ export function AntiCheatWrapper({
   const router = useRouter();
   const disabledRef = useRef(isDisabled);
   const onViolationRef = useRef(onViolation);
+  const onAutoSubmitRef = useRef(onAutoSubmit);
 
   useEffect(() => {
     disabledRef.current = isDisabled;
@@ -31,6 +32,10 @@ export function AntiCheatWrapper({
   useEffect(() => {
     onViolationRef.current = onViolation;
   }, [onViolation]);
+
+  useEffect(() => {
+    onAutoSubmitRef.current = onAutoSubmit;
+  }, [onAutoSubmit]);
 
   const storageKey = `exam_violations_${examId}`;
 
@@ -81,12 +86,10 @@ export function AntiCheatWrapper({
   const MAX_VIOLATIONS = 3;
 
   // Jeda antar pelanggaran (agar tidak double trigger dalam 1 kejadian)
-  const VIOLATION_COOLDOWN_MS = 2000;
+  const VIOLATION_COOLDOWN_MS = 1000;
 
-  // Minimal durasi tab tersembunyi / kehilangan fokus agar dihitung:
-  // - HP: 1000ms (1 detik) - menangkap buka tab lain, split screen, atau floating window
-  // - Desktop: 500ms (0.5 detik)
-  const MIN_AWAY_DURATION_MS = isMobile ? 1000 : 500;
+  // Minimal durasi tab tersembunyi / kehilangan fokus agar dihitung (ketat & real-time: 250ms)
+  const MIN_AWAY_DURATION_MS = 250;
 
   const lastViolationTime = useRef(0);
   const myTabId = useRef(typeof window !== 'undefined' ? Math.random().toString(36).slice(2) : '');
@@ -182,12 +185,13 @@ export function AntiCheatWrapper({
     let pageJustLoaded = true;
     let hiddenTimestamp = 0;
     let blurTimestamp = 0;
-    let blurCheckTimer: NodeJS.Timeout | null = null;
+    let leaveCheckTimer: NodeJS.Timeout | null = null;
+    let violationFiredForCurrentLeave = false;
 
-    // Grace period 2.5 detik saat pertama kali halaman dibuka
+    // Grace period singkat 1 detik saat pertama kali halaman dibuka
     const loadedTimeout = setTimeout(() => {
       pageJustLoaded = false;
-    }, 2500);
+    }, 1000);
 
     const handleViolation = () => {
       if (disabledRef.current) return;
@@ -217,8 +221,8 @@ export function AntiCheatWrapper({
         setTimeout(() => {
           if (nextViolations >= MAX_VIOLATIONS) {
             setShowWarning(false);
-            if (onAutoSubmit) {
-              onAutoSubmit();
+            if (onAutoSubmitRef.current) {
+              onAutoSubmitRef.current();
             } else {
               router.replace('/student/dashboard');
             }
@@ -231,19 +235,40 @@ export function AntiCheatWrapper({
       });
     };
 
-    // Deteksi Pindah Tab / Layar Mati / Minimize Browser
+    const scheduleRealTimeViolationCheck = () => {
+      if (disabledRef.current || isUnloading || pageJustLoaded || violationFiredForCurrentLeave) return;
+      if (leaveCheckTimer) return;
+      leaveCheckTimer = setTimeout(() => {
+        leaveCheckTimer = null;
+        if (!disabledRef.current && !isUnloading && !violationFiredForCurrentLeave && (document.hidden || !document.hasFocus())) {
+          violationFiredForCurrentLeave = true;
+          handleViolation();
+        }
+      }, MIN_AWAY_DURATION_MS);
+    };
+
+    // Deteksi Pindah Tab / Layar Mati / Minimize Browser (Real-time)
     const handleVisibilityChange = () => {
       if (disabledRef.current || isUnloading) return;
 
       if (document.hidden) {
         hiddenTimestamp = Date.now();
+        scheduleRealTimeViolationCheck();
       } else {
+        if (leaveCheckTimer) {
+          clearTimeout(leaveCheckTimer);
+          leaveCheckTimer = null;
+        }
         if (hiddenTimestamp > 0) {
           const awayDuration = Date.now() - hiddenTimestamp;
           hiddenTimestamp = 0;
-          if (awayDuration >= MIN_AWAY_DURATION_MS) {
+          if (!violationFiredForCurrentLeave && awayDuration >= MIN_AWAY_DURATION_MS) {
+            violationFiredForCurrentLeave = true;
             handleViolation();
           }
+        }
+        if (document.hasFocus()) {
+          violationFiredForCurrentLeave = false;
         }
       }
     };
@@ -252,27 +277,24 @@ export function AntiCheatWrapper({
     const handleWindowBlur = () => {
       if (disabledRef.current || isUnloading || pageJustLoaded) return;
       blurTimestamp = Date.now();
-
-      // Periksa apakah pengguna tetap berada di luar fokus setelah durasi minimal
-      if (blurCheckTimer) clearTimeout(blurCheckTimer);
-      blurCheckTimer = setTimeout(() => {
-        if (!document.hasFocus() && blurTimestamp > 0) {
-          handleViolation();
-        }
-      }, MIN_AWAY_DURATION_MS + 200);
+      scheduleRealTimeViolationCheck();
     };
 
     const handleWindowFocus = () => {
-      if (blurCheckTimer) {
-        clearTimeout(blurCheckTimer);
-        blurCheckTimer = null;
+      if (leaveCheckTimer) {
+        clearTimeout(leaveCheckTimer);
+        leaveCheckTimer = null;
       }
       if (blurTimestamp > 0) {
         const awayDuration = Date.now() - blurTimestamp;
         blurTimestamp = 0;
-        if (awayDuration >= MIN_AWAY_DURATION_MS) {
+        if (!violationFiredForCurrentLeave && awayDuration >= MIN_AWAY_DURATION_MS) {
+          violationFiredForCurrentLeave = true;
           handleViolation();
         }
+      }
+      if (!document.hidden) {
+        violationFiredForCurrentLeave = false;
       }
     };
 
@@ -338,7 +360,7 @@ export function AntiCheatWrapper({
 
     return () => {
       clearTimeout(loadedTimeout);
-      if (blurCheckTimer) clearTimeout(blurCheckTimer);
+      if (leaveCheckTimer) clearTimeout(leaveCheckTimer);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('blur', handleWindowBlur);
       window.removeEventListener('focus', handleWindowFocus);
@@ -351,7 +373,7 @@ export function AntiCheatWrapper({
       window.removeEventListener('popstate', handlePopState);
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
-  }, [router, onAutoSubmit, MAX_VIOLATIONS, VIOLATION_COOLDOWN_MS, MIN_AWAY_DURATION_MS, storageKey]);
+  }, [router, MAX_VIOLATIONS, VIOLATION_COOLDOWN_MS, MIN_AWAY_DURATION_MS, storageKey]);
 
   // ────────────────────────────────────────────────────────────────
   // RENDER: Overlay Tab Duplikat / Sesi di Tab Lain
