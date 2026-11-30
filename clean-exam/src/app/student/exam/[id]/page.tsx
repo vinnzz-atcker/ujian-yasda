@@ -417,7 +417,7 @@ export default function ExamRoom({ params }: { params: Promise<{ id: string }> }
                  </span>
               </div>
               
-              {question.passage && (
+              {question.passage && question.passage.trim() !== "" && (
                 <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-5 md:p-7 mb-5 shadow-sm">
                   <div className="text-xs font-bold uppercase tracking-wider text-amber-800 mb-2">
                     {(() => {
@@ -427,7 +427,7 @@ export default function ExamRoom({ params }: { params: Promise<{ id: string }> }
                       if (matchingNums.length > 1) {
                         return `Bacaan / Teks Cerita (Untuk Soal No. ${matchingNums[0]} - ${matchingNums[matchingNums.length - 1]})`;
                       }
-                      return "Bacaan / Teks Cerita";
+                      return `Bacaan / Teks Cerita (Untuk Soal No. ${currentQuestion + 1})`;
                     })()}
                   </div>
                   <div className="text-[16px] text-slate-800 leading-relaxed whitespace-pre-wrap">

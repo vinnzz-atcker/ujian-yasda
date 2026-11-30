@@ -290,6 +290,16 @@ export default function ManageQuestionsPage({ params }: { params: Promise<{ id: 
         const data = XLSX.utils.sheet_to_json(ws);
         
         const formattedQuestions = data.map((row: any) => {
+          const getCol = (keys: string[]) => {
+            for (const k of Object.keys(row)) {
+              const cleanKey = k.trim().toLowerCase();
+              if (keys.some((expected) => cleanKey === expected.toLowerCase())) {
+                return row[k];
+              }
+            }
+            return undefined;
+          };
+
           const typeStr = (row["Tipe Soal"] || row["Tipe"] || "").toString().toUpperCase();
           const isEssay = typeStr === "ESAI" || typeStr === "ESSAY";
           const kunci = (row["Kunci Jawaban"] || row["Kunci"] || row["Jawaban Benar"] || row["Jawaban"] || "").toString().trim().toUpperCase();
@@ -306,9 +316,20 @@ export default function ManageQuestionsPage({ params }: { params: Promise<{ id: 
             else wA = 100; // default safe fallback
           }
 
+          const rawPassage = getCol([
+            "Teks Cerita / Wacana",
+            "Teks Cerita/Wacana",
+            "Teks Cerita",
+            "Cerita",
+            "Wacana",
+            "Bacaan",
+            "Passage",
+            "Story"
+          ]);
+
           return {
             type: isEssay ? "ESSAY" : "MULTIPLE_CHOICE",
-            passage: (row["Teks Cerita / Wacana"] || row["Teks Cerita"] || row["Cerita"] || row["Wacana"] || row["Passage"] || "").toString(),
+            passage: rawPassage !== undefined ? String(rawPassage).trim() : "",
             text: (row["Pertanyaan"] || row["Soal"] || "").toString(),
             imageUrl: row["Gambar Soal (URL)"]?.toString() || null,
             optionA: (row["Opsi A"] || row["A"] || "").toString(),
