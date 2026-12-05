@@ -4,11 +4,12 @@ import React, { useState, useEffect, useMemo } from "react";
 import { Card, CardContent, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { BookOpen, Trash2, Edit2, ChevronDown, ChevronUp, Save, X, ExternalLink, FolderEdit, Download, Upload, FileSpreadsheet, Bot, Users, Flame, Sparkles } from "lucide-react";
+import { BookOpen, Trash2, Edit2, ChevronDown, ChevronUp, Save, X, ExternalLink, FolderEdit, Download, Upload, FileSpreadsheet, Archive, Bot, Users, Flame, Sparkles } from "lucide-react";
 import { createExam, bulkCreateExams, deleteExam, updateExam, getExams, getStudentResultDetail, getPendingResultIds, getPendingEssayPayloads, gradeSingleEssayAction, finalizeAIGrading, deleteExamResult, forceFinalizeExamResult } from "@/actions/dashboardActions";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as XLSX from "xlsx";
+import JSZip from "jszip";
 
 export interface UIQuestion {
   id: string;
@@ -242,6 +243,7 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
   const [editToken, setEditToken] = useState("");
   const [examTokenInput, setExamTokenInput] = useState("");
   const [importingExams, setImportingExams] = useState(false);
+  const [exportingZip, setExportingZip] = useState(false);
   const examFileInputRef = React.useRef<HTMLInputElement>(null);
 
   // View Details State
@@ -543,13 +545,8 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
     setExpandedExam(expandedExam === id ? null : id);
   };
 
-  const handleDownloadExcel = (exam: UIExam) => {
-    if (!exam.results || exam.results.length === 0) {
-      alert("Belum ada data nilai untuk diunduh.");
-      return;
-    }
-
-    const dataToExport = exam.results.map((res: any, index: number) => ({
+  const buildExamResultsWorkbook = (exam: UIExam) => {
+    const dataToExport = (exam.results || []).map((res: any, index: number) => ({
       "No": index + 1,
       "Nama Ujian": `${exam.examType} - ${exam.subject}`,
       "Nama Siswa": res.student?.name || res.student?.username || "Siswa",
@@ -561,9 +558,74 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
     const worksheet = XLSX.utils.json_to_sheet(dataToExport);
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, "Nilai Siswa");
+    return workbook;
+  };
 
+  const handleDownloadExcel = (exam: UIExam) => {
+    if (!exam.results || exam.results.length === 0) {
+      alert("Belum ada data nilai untuk diunduh.");
+      return;
+    }
+
+    const workbook = buildExamResultsWorkbook(exam);
     const safeFileName = `Nilai_${exam.subject.replace(/[^a-z0-9]/gi, '_')}_${exam.targetClass.replace(/[^a-z0-9]/gi, '_')}.xlsx`;
     XLSX.writeFile(workbook, safeFileName);
+  };
+
+  const handleDownloadAllResultsZip = async () => {
+    const completedExams = filteredByTypeExams.filter((exam) => exam.results && exam.results.length > 0);
+    if (completedExams.length === 0) {
+      alert("Belum ada ujian yang sudah dikerjakan siswa pada bagian ini.");
+      return;
+    }
+
+    setExportingZip(true);
+    try {
+      const zip = new JSZip();
+      const usedPaths = new Set<string>();
+
+      for (const exam of completedExams) {
+        const workbook = buildExamResultsWorkbook(exam);
+        const xlsxBuffer = XLSX.write(workbook, { bookType: "xlsx", type: "array" });
+
+        const safeSubject = (exam.subject || "Mapel").trim().replace(/[^a-z0-9]+/gi, "_");
+        const safeClass = (exam.targetClass || "Semua_Kelas").trim().replace(/[^a-z0-9]+/gi, "_");
+        const folderPrefix =
+          selectedExamType === "ALL"
+            ? `${(exam.examType || "Lainnya").trim().replace(/[^a-z0-9]+/gi, "_")}/`
+            : "";
+
+        let filePath = `${folderPrefix}Nilai_${safeSubject}_Kelas_${safeClass}.xlsx`;
+        let counter = 2;
+        while (usedPaths.has(filePath)) {
+          filePath = `${folderPrefix}Nilai_${safeSubject}_Kelas_${safeClass}_${counter}.xlsx`;
+          counter++;
+        }
+        usedPaths.add(filePath);
+
+        zip.file(filePath, xlsxBuffer);
+      }
+
+      const zipBlob = await zip.generateAsync({ type: "blob" });
+      const zipName =
+        selectedExamType === "ALL"
+          ? "Semua_Sesi_Ujian"
+          : selectedExamType.trim().replace(/[^a-z0-9]+/gi, "_");
+
+      const url = URL.createObjectURL(zipBlob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${zipName}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("Gagal membuat file ZIP:", err);
+      alert("Gagal mengunduh file ZIP hasil ujian.");
+    } finally {
+      setExportingZip(false);
+    }
   };
 
   const handleExportExamSessions = () => {
@@ -1228,6 +1290,15 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
                 </button>
               </>
             )}
+            <button
+              type="button"
+              onClick={handleDownloadAllResultsZip}
+              disabled={exportingZip || activeExams.length === 0}
+              className="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 bg-indigo-50 text-indigo-700 border border-indigo-300 hover:bg-indigo-100 shadow-xs transition-colors disabled:opacity-50"
+              title="Download semua hasil nilai siswa tiap mapel yang sudah dikerjakan dalam 1 file ZIP"
+            >
+              <Archive className="w-3.5 h-3.5" /> {exportingZip ? "Menyiapkan ZIP..." : "Download Nilai (.zip)"}
+            </button>
             <button
               type="button"
               onClick={handleExportExamSessions}
