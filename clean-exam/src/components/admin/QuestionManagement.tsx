@@ -4,8 +4,8 @@ import React, { useState, useEffect, useMemo } from "react";
 import { Card, CardContent, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { BookOpen, Trash2, Edit2, ChevronDown, ChevronUp, Save, X, ExternalLink, FolderEdit, Download, Bot, Users, Flame, Sparkles } from "lucide-react";
-import { createExam, deleteExam, updateExam, getExams, getStudentResultDetail, getPendingResultIds, getPendingEssayPayloads, gradeSingleEssayAction, finalizeAIGrading, deleteExamResult, forceFinalizeExamResult } from "@/actions/dashboardActions";
+import { BookOpen, Trash2, Edit2, ChevronDown, ChevronUp, Save, X, ExternalLink, FolderEdit, Download, Upload, FileSpreadsheet, Bot, Users, Flame, Sparkles } from "lucide-react";
+import { createExam, bulkCreateExams, deleteExam, updateExam, getExams, getStudentResultDetail, getPendingResultIds, getPendingEssayPayloads, gradeSingleEssayAction, finalizeAIGrading, deleteExamResult, forceFinalizeExamResult } from "@/actions/dashboardActions";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as XLSX from "xlsx";
@@ -241,6 +241,8 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
   const [editingTokenExamId, setEditingTokenExamId] = useState<string | null>(null);
   const [editToken, setEditToken] = useState("");
   const [examTokenInput, setExamTokenInput] = useState("");
+  const [importingExams, setImportingExams] = useState(false);
+  const examFileInputRef = React.useRef<HTMLInputElement>(null);
 
   // View Details State
   const [viewingResult, setViewingResult] = useState<any | null>(null);
@@ -602,6 +604,110 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
 
     const label = selectedExamType === "ALL" ? "Semua_Sesi" : selectedExamType.replace(/[^a-z0-9]/gi, "_");
     XLSX.writeFile(workbook, `Daftar_Mapel_Token_${label}.xlsx`);
+  };
+
+  const handleDownloadExamTemplate = () => {
+    const templateRows = [
+      {
+        "No": 1,
+        "Sesi / Tipe Ujian": "Penilaian Sumatif Akhir Semester",
+        "Mata Pelajaran": "BAHASA INDONESIA",
+        "Kelas": "10",
+        "Token": "",
+        "Durasi (Menit)": 60,
+      },
+      {
+        "No": 2,
+        "Sesi / Tipe Ujian": "Penilaian Sumatif Akhir Semester",
+        "Mata Pelajaran": "MATEMATIKA",
+        "Kelas": "10, 11",
+        "Token": "MTK12",
+        "Durasi (Menit)": 90,
+      },
+    ];
+    const worksheet = XLSX.utils.json_to_sheet(templateRows);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Daftar Mapel & Token");
+    XLSX.writeFile(workbook, "Template_Mapel_Ujian.xlsx");
+  };
+
+  const handleImportExamsExcel = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (evt) => {
+      try {
+        setImportingExams(true);
+        const bstr = evt.target?.result;
+        const wb = XLSX.read(bstr, { type: "binary" });
+        const wsname = wb.SheetNames[0];
+        const ws = wb.Sheets[wsname];
+        const rawData = XLSX.utils.sheet_to_json<any>(ws, { defval: "" });
+
+        if (rawData.length === 0) {
+          alert("File Excel kosong atau tidak memiliki baris data.");
+          return;
+        }
+
+        const parsedExams = rawData.map((row: any) => {
+          const getVal = (keys: string[]) => {
+            for (const k of Object.keys(row)) {
+              const cleanKey = k.trim().toLowerCase();
+              if (keys.some((expected) => cleanKey === expected.toLowerCase())) {
+                return String(row[k]).trim();
+              }
+            }
+            return "";
+          };
+
+          const examTypeVal = getVal(["Sesi / Tipe Ujian", "Sesi/Tipe Ujian", "Sesi", "Tipe Ujian", "Exam Type"]) || "Penilaian Sumatif Akhir Semester";
+          const subjectVal = getVal(["Mata Pelajaran", "Mapel", "Subject"]);
+          const classVal = getVal(["Kelas", "Kelas Target", "Class", "Target Class"]) || "Semua Kelas";
+          const tokenVal = getVal(["Token", "Kode Token"]);
+          const durationStr = getVal(["Durasi (Menit)", "Durasi", "Waktu", "Duration"]);
+          const durationVal = parseInt(durationStr, 10) || 60;
+
+          return {
+            examType: examTypeVal,
+            subject: subjectVal,
+            targetClass: classVal,
+            token: tokenVal,
+            duration: durationVal,
+            isAIGradingEnabled: true,
+          };
+        }).filter((item) => item.subject !== "");
+
+        if (parsedExams.length === 0) {
+          alert("Tidak ditemukan baris dengan kolom 'Mata Pelajaran' yang valid.");
+          return;
+        }
+
+        const res = await bulkCreateExams(parsedExams);
+        if (res.success && res.exams) {
+          setLocalExams((prev) => [...res.exams, ...prev]);
+          const uniqueTypes = Array.from(new Set(res.exams.map((ex: any) => (ex.examType || "").trim()).filter(Boolean)));
+          if (uniqueTypes.length === 1) {
+            setSelectedExamType(uniqueTypes[0] as string);
+          }
+          let msg = `Berhasil mengimpor ${res.count} mapel ujian!`;
+          if (res.skipped && res.skipped.length > 0) {
+            msg += `\n\nCatatan (${res.skipped.length} dilewati):\n${res.skipped.slice(0, 8).join("\n")}${res.skipped.length > 8 ? "\n..." : ""}`;
+          }
+          alert(msg);
+          router.refresh();
+        } else {
+          alert(res.error || "Gagal mengimpor mapel ujian.");
+        }
+      } catch (err) {
+        console.error(err);
+        alert("Gagal membaca file Excel. Pastikan format sesuai template/export.");
+      } finally {
+        setImportingExams(false);
+        if (examFileInputRef.current) examFileInputRef.current.value = "";
+      }
+    };
+    reader.readAsBinaryString(file);
   };
 
   const renderExamCard = (exam: any) => {
@@ -1092,8 +1198,36 @@ export function QuestionManagement({ exams = [], availableClasses = [], availabl
             </div>
           </button>
 
-          {/* Quick Filter Classification Tabs & Export Mapel/Token */}
+          {/* Quick Filter Classification Tabs & Export/Import Mapel */}
           <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            {!isPengawas && (
+              <>
+                <input
+                  type="file"
+                  ref={examFileInputRef}
+                  accept=".xlsx, .xls, .csv"
+                  onChange={handleImportExamsExcel}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={handleDownloadExamTemplate}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 shadow-xs transition-colors"
+                  title="Unduh template Excel mapel ujian (format sama dengan Export)"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-blue-600" /> Template
+                </button>
+                <button
+                  type="button"
+                  onClick={() => examFileInputRef.current?.click()}
+                  disabled={importingExams}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 bg-blue-50 text-blue-700 border border-blue-300 hover:bg-blue-100 shadow-xs transition-colors disabled:opacity-50"
+                  title="Impor banyak mapel ujian sekaligus dari Excel (token kosong otomatis dibuat acak)"
+                >
+                  <Upload className="w-3.5 h-3.5" /> {importingExams ? "Mengimpor..." : "Import Mapel"}
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={handleExportExamSessions}

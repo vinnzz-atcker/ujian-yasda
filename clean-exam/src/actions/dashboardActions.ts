@@ -458,6 +458,131 @@ export async function createExam(examType: string, subject: string, targetClass:
   }
 }
 
+export async function bulkCreateExams(examsList: Array<{
+  examType?: string;
+  subject: string;
+  targetClass?: string;
+  token?: string;
+  duration?: number;
+  isAIGradingEnabled?: boolean;
+}>) {
+  try {
+    const auth = await checkAuth(["SUPER_ADMIN", "GURU"]);
+    if (!Array.isArray(examsList) || examsList.length === 0) {
+      return { success: false, error: "Tidak ada data mapel ujian yang valid untuk diimpor." };
+    }
+    if (examsList.length > 200) {
+      return { success: false, error: "Maksimal 200 mapel per proses impor." };
+    }
+
+    let guruAllowedSubjects: string[] = [];
+    let guruAllowedClasses: string[] = [];
+    if (auth.userRole === "GURU") {
+      const user = await prisma.user.findUnique({ where: { id: auth.userId } });
+      if (user?.teacherSubject) {
+        guruAllowedSubjects = user.teacherSubject.split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
+      }
+      if (user?.className) {
+        guruAllowedClasses = user.className.split(",").map(c => c.trim().toLowerCase()).filter(Boolean);
+      }
+    }
+
+    const existingTokenRows = await prisma.exam.findMany({ select: { token: true } });
+    const usedTokens = new Set(existingTokenRows.map(r => r.token.toUpperCase()));
+
+    const generateUniqueToken = () => {
+      const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+      for (let attempt = 0; attempt < 50; attempt++) {
+        let result = "";
+        for (let i = 0; i < 5; i++) result += chars.charAt(Math.floor(Math.random() * chars.length));
+        if (!usedTokens.has(result)) {
+          usedTokens.add(result);
+          return result;
+        }
+      }
+      return Math.random().toString(36).substring(2, 7).toUpperCase();
+    };
+
+    const createdExams: any[] = [];
+    const skipped: string[] = [];
+
+    for (let i = 0; i < examsList.length; i++) {
+      const item = examsList[i];
+      const subject = String(item.subject || "").trim().toUpperCase();
+      if (!subject) {
+        skipped.push(`Baris ${i + 1}: Mata Pelajaran kosong`);
+        continue;
+      }
+
+      const examType = String(item.examType || "Penilaian Sumatif Akhir Semester").trim() || "Penilaian Sumatif Akhir Semester";
+      const targetClass = String(item.targetClass || "Semua Kelas").trim() || "Semua Kelas";
+      const duration = Math.max(1, parseInt(String(item.duration || 60), 10) || 60);
+      const isAIGradingEnabled = item.isAIGradingEnabled !== false;
+
+      if (auth.userRole === "GURU") {
+        if (guruAllowedSubjects.length > 0) {
+          const inputSubjects = subject.split(",").map(s => s.trim().toLowerCase());
+          if (!inputSubjects.every(s => guruAllowedSubjects.includes(s))) {
+            skipped.push(`Baris ${i + 1} (${subject}): Mapel di luar wewenang Anda`);
+            continue;
+          }
+        }
+        if (guruAllowedClasses.length > 0 && targetClass !== "Semua Kelas") {
+          const inputClasses = targetClass.split(",").map(c => c.trim().toLowerCase());
+          if (!inputClasses.every(c => guruAllowedClasses.includes(c))) {
+            skipped.push(`Baris ${i + 1} (${subject}): Kelas ${targetClass} di luar wewenang Anda`);
+            continue;
+          }
+        }
+      }
+
+      let finalToken = String(item.token || "").trim().toUpperCase();
+      if (!finalToken || finalToken === "-") {
+        finalToken = generateUniqueToken();
+      } else {
+        if (finalToken.length < 3 || finalToken.length > 20) {
+          skipped.push(`Baris ${i + 1} (${subject}): Panjang token harus 3-20 karakter`);
+          continue;
+        }
+        if (usedTokens.has(finalToken)) {
+          skipped.push(`Baris ${i + 1} (${subject}): Token '${finalToken}' sudah digunakan`);
+          continue;
+        }
+        usedTokens.add(finalToken);
+      }
+
+      const created = await prisma.exam.create({
+        data: {
+          examType,
+          subject,
+          targetClass,
+          token: finalToken,
+          duration,
+          isAIGradingEnabled,
+        },
+      });
+
+      createdExams.push({
+        ...created,
+        questions: [],
+        results: [],
+      });
+    }
+
+    revalidatePath("/admin/dashboard");
+    revalidatePath("/teacher/dashboard");
+    return {
+      success: true,
+      count: createdExams.length,
+      exams: createdExams,
+      skipped,
+    };
+  } catch (error: unknown) {
+    console.error("Bulk create exams error:", error);
+    return { success: false, error: "Terjadi kesalahan sistem internal saat mengimpor mapel ujian." };
+  }
+}
+
 export async function updateExam(id: string, data: { examType?: string, subject?: string, targetClass?: string, duration?: number, isAIGradingEnabled?: boolean, token?: string }) {
   try {
     await checkAuth(["SUPER_ADMIN", "GURU", "PENGAWAS"]);
